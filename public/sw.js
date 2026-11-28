@@ -1,4 +1,4 @@
-const cacheName = 'xauusd-pro-v14';
+const cacheName = 'xauusd-pro-v15';
 const shell = ['/', '/app.css', '/app.js', '/icon-192.png'];
 self.addEventListener('install', event => event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell))));
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(

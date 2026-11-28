@@ -257,7 +257,7 @@ async function load() {
   } catch { render(); }
   finally { loading = false; }
 }
-const botStorage = 'xauusd-bot-drafts';
+const botStorage = 'xauusd-paper-bots';
 const botForm = $('bot-form');
 const botProfile = $('bot-profile');
 const testResult = $('bot-test-result');
@@ -266,16 +266,20 @@ const validDraft = draft => typeof draft?.name === 'string' && draft.name.trim()
 let botDrafts = [];
 try {
   const saved = JSON.parse(localStorage.getItem(botStorage) ?? 'null');
-  if (Array.isArray(saved)) botDrafts = saved.filter(validDraft);
-  else {
+  if (Array.isArray(saved)) {
+    botDrafts = saved.filter(validDraft);
+  } else {
+    const older = JSON.parse(localStorage.getItem('xauusd-bot-drafts') ?? 'null');
     const legacy = JSON.parse(localStorage.getItem('xauusd-bot-draft') ?? 'null');
-    if (validDraft(legacy)) botDrafts = [legacy];
+    botDrafts = (Array.isArray(older) ? older : [legacy]).filter(validDraft);
+    for (const [profile, name] of botStrategies) {
+      if (!botDrafts.some(draft => draft.profile === profile)) botDrafts.push({name, profile});
+    }
+    botDrafts = botDrafts.map(draft => Array.isArray(draft.simulation) ? draft
+      : {...draft, simulation:[{start:0}]});
+    localStorage.setItem(botStorage, JSON.stringify(botDrafts));
   }
 } catch {}
-
-const simulationAvailableSince = Date.parse('2026-11-28T14:13:38Z');
-botDrafts = botDrafts.map(draft => Array.isArray(draft.simulation) ? draft
-  : {...draft, simulation:[{start:simulationAvailableSince}]});
 
 function botNetInEur(test) {
   const rate = data?.eurRate?.usdPerEur;
@@ -284,7 +288,7 @@ function botNetInEur(test) {
 }
 
 function simulationTrades(draft) {
-  return history.filter(item => item.profile === draft.profile && (draft.simulation ?? []).some(
+  return (data?.paperBots?.[draft.profile]?.trades ?? []).filter(item => (draft.simulation ?? []).some(
     period => item.date >= period.start && (period.end == null || item.date < period.end)
   ));
 }
@@ -293,7 +297,7 @@ function simulationNet(trades) {
   const closed = trades.filter(item => (item.outcome === 'win' || item.outcome === 'loss') &&
     Number.isFinite(item.exitQuote) && Number.isFinite(item.entry));
   return botNetInEur({closed:closed.length, net:closed.reduce((sum,item) =>
-    sum + (item.exitQuote - item.entry) * (item.side === 'BUY' ? 1 : -1), 0)});
+    sum + (item.exitQuote - item.entry) * (item.side === 'BUY' ? 1 : -1) - 0.30, 0)});
 }
 
 function isSimulating(draft) {
@@ -305,6 +309,13 @@ function renderSimulations() {
   $('bot-list').querySelectorAll('.simulation-trades').forEach((list, index) => {
     const draft = botDrafts[index];
     const trades = simulationTrades(draft);
+    const closed = trades.filter(item => ['win','loss'].includes(item.outcome)).length;
+    const open = trades.filter(item => item.outcome === 'open').length;
+    const unknown = trades.filter(item => item.outcome === 'unknown').length;
+    const summary = list.previousElementSibling;
+    const status = isSimulating(draft) ? data?.pause || data?.setups?.[draft.profile]?.reason || 'Wacht op marktdata.' : 'Gepauzeerd';
+    summary.textContent = status + ' · ' + open + ' open · ' + closed + ' gesloten' +
+      (unknown ? ' · ' + unknown + ' onbekend' : '');
     list.replaceChildren(...(trades.length ? trades.slice(0, 20).map(item => {
       const row = document.createElement('li');
       const labels = {win:'Take-profit', loss:'Stop-loss', unknown:'Uitkomst onbekend', open:'Open'};
@@ -483,7 +494,8 @@ function renderBotDrafts() {
     const trades = document.createElement('ul');
     trades.className = 'simulation-trades';
     trades.setAttribute('aria-label','Simulatieposities voor ' + draft.name);
-    row.append(heading, simulate, trades, renderBotSettings(draft, index), remove);
+    const simulationStatus = document.createElement('p');
+    row.append(heading, simulate, simulationStatus, trades, renderBotSettings(draft, index), remove);
     return row;
   });
   if (!rows.length) {

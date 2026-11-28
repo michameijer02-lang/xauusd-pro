@@ -3,6 +3,7 @@ import { readFile, mkdir, writeFile, rename } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import webPush from 'web-push';
 import { trackOutcome } from './outcomes.mjs';
+import { updatePaperBot } from './paper.mjs';
 import { market, research } from './sources.mjs';
 import { backtest, profiles, signal } from './strategy.mjs';
 
@@ -12,6 +13,7 @@ const stateFile = resolve(dir, 'app-state.json');
 let stored = { history: [], subscriptions: [], direction: {} };
 try { stored = JSON.parse(await readFile(stateFile, 'utf8')); }
 catch (error) { if (error.code !== 'ENOENT') throw error; }
+stored.paperBots ??= {};
 let writes = Promise.resolve();
 function save() {
   const snapshot = JSON.stringify(stored);
@@ -90,6 +92,9 @@ async function update() {
     const setup = reason ? { side: 'NO TRADE', reason } : signal(bars, profile, data.quote.price);
     setups[key] = { ...profile, ...setup, chart: bars.slice(-300).map(({t,c}) => [t,c]) };
     tests[key] = backtest(bars, profile);
+    stored.paperBots[key] = updatePaperBot(stored.paperBots[key], {
+      setup, profile:key, quote:pause ? null : data.quote, now
+    });
     if (setup.side !== 'NO TRADE' && stored.direction[key] !== setup.side) {
       const item = { ...setup, id: key + ':' + setup.t + ':' + setup.side, profile: key, label: profile.label, date: now,
         outcome: 'open', lastObserved: data.quote.asOf };
@@ -148,7 +153,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && path === '/api/dashboard') {
       if (!snapshot) await refresh();
       if (!headlines.checked) refreshNews().catch(() => {});
-      return send(200, { ...snapshot, ...headlines, eurRate, history: stored.history, pushKey: pushEnabled ? publicKey : null });
+      return send(200, { ...snapshot, ...headlines, eurRate, history: stored.history, paperBots: stored.paperBots, pushKey: pushEnabled ? publicKey : null });
     }
     if (req.method === 'POST' && path === '/api/push') {
       if (!pushEnabled || req.headers.origin !== process.env.RENDER_EXTERNAL_URL

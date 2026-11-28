@@ -74,7 +74,7 @@
     <a class="back-link" href="#dashboard">← Terug naar dashboard</a>
     <article>
       <div class="heading"><h1 id="bots-title" tabindex="-1">Bots</h1><span class="pill">Testomgeving</span></div>
-      <p>Start per testbot een XAUUSD-simulatie op nieuwe modelsignalen. Resultaten zijn per troy ounce, zonder handelskosten of inzetbudget. Bots met dezelfde strategie volgen dezelfde signalen.</p>
+      <p>De drie XAUUSD-strategieën volgen actuele spotkoersen tijdens markturen. Elke strategie houdt maximaal één simulatiepositie open. Resultaten zijn per troy ounce, met vaste modelkosten van $0,30 per gesloten positie. Bots met dezelfde strategie delen de koerssimulatie.</p>
       <form id="bot-form">
         <label for="bot-name">Botnaam</label>
         <input id="bot-name" required maxlength="60" value="Mijn XAUUSD-bot">
@@ -84,7 +84,7 @@
       </form>
       <p id="bot-status" role="status"></p>
       <h2 class="bot-list-heading">Opgeslagen testbots</h2>
-      <p>Instellingen worden op dit apparaat bewaard. Het dagverlies en inzetbudget worden bewaard voor een latere koppeling.</p>
+      <p>Instellingen worden op dit apparaat bewaard. Pauzeren geldt voor nieuwe posities in jouw overzicht. Dagverlies en inzetbudget worden bewaard voor een latere koppeling.</p>
       <ul id="bot-list"></ul>
       <div id="bot-test-result" hidden>
         <h2 id="bot-test-title"></h2>
