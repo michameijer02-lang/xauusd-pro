@@ -313,6 +313,24 @@ function renderBotSettings(draft, index) {
   return details;
 }
 
+function removeBotDraft(index) {
+  const draft = botDrafts[index];
+  if (!draft || !window.confirm('Testbot ‘' + draft.name + '’ verwijderen?')) return;
+  const next = botDrafts.filter((_, position) => position !== index);
+  try {
+    localStorage.setItem(botStorage, JSON.stringify(next));
+  } catch {
+    set('bot-status','Verwijderen op dit apparaat lukt niet.');
+    return;
+  }
+  botDrafts = next;
+  renderBotDrafts();
+  testResult.hidden = true;
+  set('bot-status',draft.name + ' is verwijderd.');
+  const remaining = $('bot-list').querySelectorAll('.bot-remove');
+  (remaining[Math.min(index, remaining.length - 1)] ?? $('bot-name')).focus();
+}
+
 function renderBotDrafts() {
   const rows = botDrafts.map((draft, index) => {
     const row = document.createElement('li');
@@ -326,7 +344,13 @@ function renderBotDrafts() {
     const heading = document.createElement('div');
     heading.className = 'bot-row-heading';
     heading.append(description, test);
-    row.append(heading, renderBotSettings(draft, index));
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'bot-remove';
+    remove.textContent = 'Verwijderen';
+    remove.setAttribute('aria-label',draft.name + ' verwijderen');
+    remove.onclick = () => removeBotDraft(index);
+    row.append(heading, renderBotSettings(draft, index), remove);
     return row;
   });
   if (!rows.length) {
