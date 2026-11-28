@@ -195,11 +195,16 @@ const botStorage = 'xauusd-bot-draft';
 const botForm = $('bot-form');
 const botProfile = $('bot-profile');
 const testResult = $('bot-test-result');
+function showBotSummary(name, profile) {
+  const strategy = [...botProfile.options].find(option => option.value === profile);
+  if (strategy) set('bot-summary', name + ' · ' + strategy.textContent + ' · Concept');
+}
 try {
   const draft = JSON.parse(localStorage.getItem(botStorage) || 'null');
   if (typeof draft?.name === 'string' && [...botProfile.options].some(option => option.value === draft.profile)) {
     $('bot-name').value = draft.name;
     botProfile.value = draft.profile;
+    showBotSummary(draft.name, draft.profile);
   }
 } catch {}
 botForm.addEventListener('submit', event => {
@@ -211,6 +216,7 @@ botForm.addEventListener('submit', event => {
   }
   try {
     localStorage.setItem(botStorage, JSON.stringify({name, profile:botProfile.value}));
+    showBotSummary(name, botProfile.value);
     set('bot-status','Concept bewaard op dit apparaat.');
   } catch {
     set('bot-status','Bewaren op dit apparaat lukt niet.');
