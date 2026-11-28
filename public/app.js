@@ -167,6 +167,7 @@ function received(snapshot) {
   history = [...remote.values()].sort((a,b) => b.date-a.date).slice(0,250);
   try { localStorage.setItem('xauusd-history',JSON.stringify(history)); } catch {}
   renderResults();
+  renderBotDashboard();
   list('news',data.news,data.checked ? 'Geen nieuws ontvangen bij de laatste controle.' : 'Nieuws ophalen…');
   list('telegram',data.telegram,'Geen openbare berichten opgehaald. Open de bron rechtstreeks.');
   if (!data.telegram.length) {
@@ -207,6 +208,31 @@ try {
   }
 } catch {}
 
+function renderBotDashboard() {
+  const results = $('bot-dashboard-results');
+  results.hidden = !botDrafts.length;
+  results.replaceChildren(...botDrafts.map(draft => {
+    const row = document.createElement('li');
+    const description = document.createElement('span');
+    description.textContent = draft.name;
+    const strategy = document.createElement('small');
+    strategy.textContent = botStrategies.get(draft.profile) + ' · Backtest';
+    description.append(strategy);
+    const amount = document.createElement('strong');
+    const test = data?.tests?.[draft.profile];
+    if (test?.closed > 0 && Number.isFinite(test.net)) {
+      const net = Math.round(test.net * 100) / 100;
+      amount.dataset.tone = net > 0 ? 'profit' : net < 0 ? 'loss' : 'neutral';
+      const outcome = net > 0 ? 'Winst ' : net < 0 ? 'Verlies ' : '';
+      amount.textContent = outcome + value(Math.abs(net)) + ' / oz';
+    } else {
+      amount.textContent = test?.bars ? 'Geen gesloten trades' : 'Backtest nog niet beschikbaar';
+    }
+    row.append(description, amount);
+    return row;
+  }));
+}
+
 function renderBotDrafts() {
   const rows = botDrafts.map(draft => {
     const row = document.createElement('li');
@@ -229,6 +255,7 @@ function renderBotDrafts() {
   set('bot-summary', botDrafts.length
     ? botDrafts.length + (botDrafts.length === 1 ? ' opgeslagen testbot' : ' opgeslagen testbots')
     : 'Nog geen botconcept opgeslagen.');
+  renderBotDashboard();
 }
 
 botForm.addEventListener('submit', event => {
