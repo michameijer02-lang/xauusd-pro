@@ -169,6 +169,7 @@ function received(snapshot) {
   try { localStorage.setItem('xauusd-history',JSON.stringify(history)); } catch {}
   renderResults();
   renderBotDashboard();
+  renderSimulations();
   list('news',data.news,data.checked ? 'Geen nieuws ontvangen bij de laatste controle.' : 'Nieuws ophalen…');
   list('telegram',data.telegram,'Geen openbare berichten opgehaald. Open de bron rechtstreeks.');
   if (!data.telegram.length) {
@@ -209,10 +210,70 @@ try {
   }
 } catch {}
 
+const simulationAvailableSince = Date.parse('2026-11-28T14:13:38Z');
+botDrafts = botDrafts.map(draft => Array.isArray(draft.simulation) ? draft
+  : {...draft, simulation:[{start:simulationAvailableSince}]});
+
 function botNetInEur(test) {
   const rate = data?.eurRate?.usdPerEur;
   if (!test?.closed || !Number.isFinite(test.net) || !Number.isFinite(rate) || rate <= 0) return null;
   return Math.round(test.net / rate * 100) / 100;
+}
+
+function simulationTrades(draft) {
+  return history.filter(item => item.profile === draft.profile && (draft.simulation ?? []).some(
+    period => item.date >= period.start && (period.end == null || item.date < period.end)
+  ));
+}
+
+function simulationNet(trades) {
+  const closed = trades.filter(item => (item.outcome === 'win' || item.outcome === 'loss') &&
+    Number.isFinite(item.exitQuote) && Number.isFinite(item.entry));
+  return botNetInEur({closed:closed.length, net:closed.reduce((sum,item) =>
+    sum + (item.exitQuote - item.entry) * (item.side === 'BUY' ? 1 : -1), 0)});
+}
+
+function isSimulating(draft) {
+  const period = draft.simulation?.at(-1);
+  return Boolean(period && period.end == null);
+}
+
+function renderSimulations() {
+  $('bot-list').querySelectorAll('.simulation-trades').forEach((list, index) => {
+    const draft = botDrafts[index];
+    const trades = simulationTrades(draft);
+    list.replaceChildren(...(trades.length ? trades.slice(0, 20).map(item => {
+      const row = document.createElement('li');
+      const labels = {win:'Take-profit', loss:'Stop-loss', unknown:'Uitkomst onbekend', open:'Open'};
+      const result = simulationNet([item]);
+      row.textContent = [date.format(item.date), item.side, labels[item.outcome ?? 'open'],
+        'Instap ' + value(item.entry), 'SL ' + value(item.stop), 'TP ' + value(item.target),
+        result === null ? '' : euros.format(result) + ' / oz'].filter(Boolean).join(' · ');
+      return row;
+    }) : [Object.assign(document.createElement('li'), {
+      textContent: isSimulating(draft) ? data?.pause || 'Wacht op een nieuw signaal.' : 'Nog geen gesimuleerde posities.'
+    })]));
+  });
+}
+
+function toggleSimulation(index) {
+  const draft = botDrafts[index];
+  const stop = isSimulating(draft);
+  const periods = [...(draft.simulation ?? [])];
+  if (stop) periods[periods.length - 1] = {...periods.at(-1), end:Date.now()};
+  else periods.push({start:Date.now()});
+  const next = [...botDrafts];
+  next[index] = {...draft, simulation:periods};
+  try {
+    localStorage.setItem(botStorage, JSON.stringify(next));
+  } catch {
+    set('bot-status','Bewaren op dit apparaat lukt niet.');
+    return;
+  }
+  botDrafts = next;
+  renderBotDrafts();
+  $('bot-list').querySelectorAll('.bot-simulate')[index]?.focus();
+  set('bot-status',stop ? 'Gepauzeerd. Open simulatieposities worden verder gevolgd.' : 'Simulatie aan. Wacht op een nieuw signaal tijdens markturen.');
 }
 
 function renderBotDashboard() {
@@ -225,18 +286,19 @@ function renderBotDashboard() {
     const description = document.createElement('span');
     description.textContent = draft.name;
     const strategy = document.createElement('small');
-    strategy.textContent = botStrategies.get(draft.profile) + ' · Backtest · ' +
-      (draft.enabled ? 'Ingesteld op aan' : 'Uit');
+    const simulated = Boolean(draft.simulation?.length);
+    strategy.textContent = botStrategies.get(draft.profile) + (simulated
+      ? ' · Simulatie ' + (isSimulating(draft) ? 'aan' : 'gepauzeerd') : ' · Backtest');
     description.append(strategy);
     const amount = document.createElement('strong');
     const test = data?.tests?.[draft.profile];
-    const net = botNetInEur(test);
+    const net = simulated ? simulationNet(simulationTrades(draft)) : botNetInEur(test);
     if (net !== null) {
       amount.dataset.tone = net > 0 ? 'profit' : net < 0 ? 'loss' : 'neutral';
       const outcome = net > 0 ? 'Winst ' : net < 0 ? 'Verlies ' : '';
       amount.textContent = outcome + euros.format(Math.abs(net)) + ' / oz';
     } else {
-      amount.textContent = !test?.bars ? 'Backtest nog niet beschikbaar'
+      amount.textContent = simulated ? 'Nog geen euroresultaat' : !test?.bars ? 'Backtest nog niet beschikbaar'
         : test.closed ? 'Euro-omrekening niet beschikbaar' : 'Geen gesloten trades';
     }
     row.append(description, amount);
@@ -297,7 +359,7 @@ function renderBotSettings(draft, index) {
       return;
     }
     const next = [...botDrafts];
-    next[index] = {...draft, currency:'EUR', enabled:enabled.checked, maxDailyLoss:lossAmount, budget:budgetAmount};
+    next[index] = {...botDrafts[index], currency:'EUR', enabled:enabled.checked, maxDailyLoss:lossAmount, budget:budgetAmount};
     try {
       localStorage.setItem(botStorage, JSON.stringify(next));
     } catch {
@@ -350,7 +412,15 @@ function renderBotDrafts() {
     remove.textContent = 'Verwijderen';
     remove.setAttribute('aria-label',draft.name + ' verwijderen');
     remove.onclick = () => removeBotDraft(index);
-    row.append(heading, renderBotSettings(draft, index), remove);
+    const simulate = document.createElement('button');
+    simulate.type = 'button';
+    simulate.className = 'bot-simulate';
+    simulate.textContent = isSimulating(draft) ? 'Simulatie pauzeren' : 'Simulatie starten';
+    simulate.onclick = () => toggleSimulation(index);
+    const trades = document.createElement('ul');
+    trades.className = 'simulation-trades';
+    trades.setAttribute('aria-label','Simulatieposities voor ' + draft.name);
+    row.append(heading, simulate, trades, renderBotSettings(draft, index), remove);
     return row;
   });
   if (!rows.length) {
@@ -363,6 +433,7 @@ function renderBotDrafts() {
     ? botDrafts.length + (botDrafts.length === 1 ? ' opgeslagen testbot' : ' opgeslagen testbots')
     : 'Nog geen botconcept opgeslagen.');
   renderBotDashboard();
+  renderSimulations();
 }
 
 botForm.addEventListener('submit', event => {
@@ -372,7 +443,7 @@ botForm.addEventListener('submit', event => {
     set('bot-status','Vul een botnaam in.');
     return;
   }
-  const next = [...botDrafts, {name, profile:botProfile.value}];
+  const next = [...botDrafts, {name, profile:botProfile.value, simulation:[{start:Date.now()}]}];
   try {
     localStorage.setItem(botStorage, JSON.stringify(next));
   } catch {

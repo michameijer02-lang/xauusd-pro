@@ -71,3 +71,6 @@ footer{margin-top:16px}#push-status:not(:empty){margin-bottom:10px}@media(max-wi
 .bot-settings input[type=number]{width:100%;padding:8px;background:#131b15;border:1px solid var(--border);border-radius:8px;color:inherit;font:inherit}
 
 .bot-remove{margin-top:6px;color:#ffc2b5}
+
+.bot-simulate{margin-top:8px}
+#bot-list .simulation-trades{margin:6px 0 10px;font-size:.84rem;color:var(--muted)}

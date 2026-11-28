@@ -31,7 +31,7 @@
   <article class="bots-overview" aria-labelledby="bots-overview-title">
     <div class="heading"><h2 id="bots-overview-title">Bots</h2><span class="pill">Livehandel uit</span></div>
     <p id="bot-summary">Nog geen botconcept opgeslagen.</p>
-    <ul id="bot-dashboard-results" aria-label="Backtestresultaten per testbot" hidden></ul>
+    <ul id="bot-dashboard-results" aria-label="Resultaten per testbot" hidden></ul>
     <p id="bot-fx" hidden></p>
     <a class="back-link" href="#bots">Bekijk bots en backtests</a>
   </article>
@@ -71,7 +71,7 @@
     <a class="back-link" href="#dashboard">← Terug naar dashboard</a>
     <article>
       <div class="heading"><h1 id="bots-title" tabindex="-1">Bots</h1><span class="pill">Testomgeving</span></div>
-      <p>Bewaar een botconcept en bekijk de historische simulatie voor de gekozen XAUUSD-strategie.</p>
+      <p>Start per testbot een XAUUSD-simulatie op nieuwe modelsignalen. Resultaten zijn per troy ounce, zonder handelskosten of inzetbudget. Bots met dezelfde strategie volgen dezelfde signalen.</p>
       <form id="bot-form">
         <label for="bot-name">Botnaam</label>
         <input id="bot-name" required maxlength="60" value="Mijn XAUUSD-bot">
@@ -81,7 +81,7 @@
       </form>
       <p id="bot-status" role="status"></p>
       <h2 class="bot-list-heading">Opgeslagen testbots</h2>
-      <p>Instellingen worden op dit apparaat bewaard. Zolang er geen bot gekoppeld is, voeren ze geen orders of limieten uit.</p>
+      <p>Instellingen worden op dit apparaat bewaard. Het dagverlies en inzetbudget worden bewaard voor een latere koppeling.</p>
       <ul id="bot-list"></ul>
       <div id="bot-test-result" hidden>
         <h2 id="bot-test-title"></h2>
