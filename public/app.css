@@ -54,7 +54,7 @@ footer{margin-top:16px}#push-status:not(:empty){margin-bottom:10px}@media(max-wi
 
 .bot-list-heading{margin-top:16px}
 #bot-list{max-height:none;margin-top:6px}
-#bot-list li{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#bot-list .bot-row-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #bot-list li span{overflow-wrap:anywhere}
 #bot-list button{flex:none}
 
@@ -64,3 +64,8 @@ footer{margin-top:16px}#push-status:not(:empty){margin-bottom:10px}@media(max-wi
 #bot-dashboard-results strong{text-align:right;font-size:.85rem}
 #bot-dashboard-results [data-tone=profit]{color:#a9efba}
 #bot-dashboard-results [data-tone=loss]{color:#ffc2b5}
+
+.bot-settings{display:grid;gap:8px;padding:8px 0;max-width:340px}
+.bot-settings label{display:grid;gap:4px}
+.bot-settings label:first-child{display:flex;align-items:center}
+.bot-settings input[type=number]{width:100%;padding:8px;background:#131b15;border:1px solid var(--border);border-radius:8px;color:inherit;font:inherit}

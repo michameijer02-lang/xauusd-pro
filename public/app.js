@@ -216,7 +216,8 @@ function renderBotDashboard() {
     const description = document.createElement('span');
     description.textContent = draft.name;
     const strategy = document.createElement('small');
-    strategy.textContent = botStrategies.get(draft.profile) + ' · Backtest';
+    strategy.textContent = botStrategies.get(draft.profile) + ' · Backtest · ' +
+      (draft.enabled ? 'Ingesteld op aan' : 'Uit');
     description.append(strategy);
     const amount = document.createElement('strong');
     const test = data?.tests?.[draft.profile];
@@ -233,8 +234,67 @@ function renderBotDashboard() {
   }));
 }
 
+function renderBotSettings(draft, index) {
+  const details = document.createElement('details');
+  const summary = document.createElement('summary');
+  summary.textContent = 'Instellingen';
+  const form = document.createElement('form');
+  form.className = 'bot-settings';
+  const state = document.createElement('label');
+  const enabled = document.createElement('input');
+  enabled.type = 'checkbox';
+  enabled.checked = draft.enabled === true;
+  state.append(enabled, ' Bot aan (voorkeur)');
+  form.append(state);
+
+  function moneyField(label, saved) {
+    const field = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.inputMode = 'decimal';
+    input.min = '0.01';
+    input.step = '0.01';
+    input.required = true;
+    if (Number.isFinite(saved) && saved > 0) input.value = String(saved);
+    field.append(label, input);
+    form.append(field);
+    return input;
+  }
+
+  const maxDailyLoss = moneyField('Maximaal dagverlies (USD)', draft.maxDailyLoss);
+  const budget = moneyField('Maximaal inzetbudget (USD)', draft.budget);
+  const save = document.createElement('button');
+  save.type = 'submit';
+  save.textContent = 'Instellingen bewaren';
+  const status = document.createElement('p');
+  status.setAttribute('role','status');
+  form.append(save, status);
+  form.onsubmit = event => {
+    event.preventDefault();
+    const lossAmount = maxDailyLoss.valueAsNumber;
+    const budgetAmount = budget.valueAsNumber;
+    if (![lossAmount, budgetAmount].every(n => Number.isFinite(n) && n > 0)) {
+      status.textContent = 'Vul voor beide bedragen een waarde boven nul in.';
+      return;
+    }
+    const next = [...botDrafts];
+    next[index] = {...draft, enabled:enabled.checked, maxDailyLoss:lossAmount, budget:budgetAmount};
+    try {
+      localStorage.setItem(botStorage, JSON.stringify(next));
+    } catch {
+      status.textContent = 'Bewaren op dit apparaat lukt niet.';
+      return;
+    }
+    botDrafts = next;
+    renderBotDashboard();
+    status.textContent = 'Instellingen bewaard.';
+  };
+  details.append(summary, form);
+  return details;
+}
+
 function renderBotDrafts() {
-  const rows = botDrafts.map(draft => {
+  const rows = botDrafts.map((draft, index) => {
     const row = document.createElement('li');
     const description = document.createElement('span');
     description.textContent = draft.name + ' · ' + botStrategies.get(draft.profile);
@@ -243,7 +303,10 @@ function renderBotDrafts() {
     test.textContent = 'Bekijk backtest';
     test.setAttribute('aria-label','Bekijk backtest voor ' + draft.name);
     test.onclick = () => showBotTest(draft.profile, draft.name);
-    row.append(description, test);
+    const heading = document.createElement('div');
+    heading.className = 'bot-row-heading';
+    heading.append(description, test);
+    row.append(heading, renderBotSettings(draft, index));
     return row;
   });
   if (!rows.length) {
