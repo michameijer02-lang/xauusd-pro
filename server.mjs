@@ -56,6 +56,18 @@ let newsTask;
 function refreshNews() {
   return newsTask ??= research().then(value => { headlines = value; }).finally(() => { newsTask = undefined; });
 }
+let eurRate = null;
+async function refreshEurRate() {
+  const response = await fetch('https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml', {
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!response.ok) throw new Error('ECB-wisselkoers tijdelijk niet beschikbaar');
+  const xml = await response.text();
+  const date = xml.match(/\btime=['"](\d{4}-\d{2}-\d{2})['"]/)?.[1];
+  const usdPerEur = Number(xml.match(/\bcurrency=['"]USD['"]\s+rate=['"]([\d.]+)['"]/)?.[1]);
+  if (!date || !Number.isFinite(usdPerEur) || usdPerEur <= 0) throw new Error('Ongeldige ECB-wisselkoers');
+  eurRate = {date, usdPerEur};
+}
 let snapshot;
 let task;
 function refresh() {
@@ -136,7 +148,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && path === '/api/dashboard') {
       if (!snapshot) await refresh();
       if (!headlines.checked) refreshNews().catch(() => {});
-      return send(200, { ...snapshot, ...headlines, history: stored.history, pushKey: pushEnabled ? publicKey : null });
+      return send(200, { ...snapshot, ...headlines, eurRate, history: stored.history, pushKey: pushEnabled ? publicKey : null });
     }
     if (req.method === 'POST' && path === '/api/push') {
       if (!pushEnabled || req.headers.origin !== process.env.RENDER_EXTERNAL_URL
@@ -178,3 +190,5 @@ setInterval(() => safely(refresh), 60_000);
 setInterval(() => safely(refreshNews), 300_000);
 safely(refresh);
 safely(refreshNews);
+setInterval(() => safely(refreshEurRate), 60 * 60_000);
+safely(refreshEurRate);

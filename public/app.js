@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
 const money = new Intl.NumberFormat('nl-NL', {style:'currency',currency:'USD'});
+const euros = new Intl.NumberFormat('nl-NL', {style:'currency',currency:'EUR'});
 const date = new Intl.DateTimeFormat('nl-NL',{dateStyle:'short',timeStyle:'short'});
 const dateOnly = new Intl.DateTimeFormat('nl-NL',{dateStyle:'short'});
 let active = 'day';
@@ -208,9 +209,17 @@ try {
   }
 } catch {}
 
+function botNetInEur(test) {
+  const rate = data?.eurRate?.usdPerEur;
+  if (!test?.closed || !Number.isFinite(test.net) || !Number.isFinite(rate) || rate <= 0) return null;
+  return Math.round(test.net / rate * 100) / 100;
+}
+
 function renderBotDashboard() {
   const results = $('bot-dashboard-results');
   results.hidden = !botDrafts.length;
+  $('bot-fx').hidden = !botDrafts.length || !data?.eurRate;
+  if (data?.eurRate) set('bot-fx', 'Omgerekend met de ECB-referentiekoers van ' + data.eurRate.date + '.');
   results.replaceChildren(...botDrafts.map(draft => {
     const row = document.createElement('li');
     const description = document.createElement('span');
@@ -221,13 +230,14 @@ function renderBotDashboard() {
     description.append(strategy);
     const amount = document.createElement('strong');
     const test = data?.tests?.[draft.profile];
-    if (test?.closed > 0 && Number.isFinite(test.net)) {
-      const net = Math.round(test.net * 100) / 100;
+    const net = botNetInEur(test);
+    if (net !== null) {
       amount.dataset.tone = net > 0 ? 'profit' : net < 0 ? 'loss' : 'neutral';
       const outcome = net > 0 ? 'Winst ' : net < 0 ? 'Verlies ' : '';
-      amount.textContent = outcome + value(Math.abs(net)) + ' / oz';
+      amount.textContent = outcome + euros.format(Math.abs(net)) + ' / oz';
     } else {
-      amount.textContent = test?.bars ? 'Geen gesloten trades' : 'Backtest nog niet beschikbaar';
+      amount.textContent = !test?.bars ? 'Backtest nog niet beschikbaar'
+        : test.closed ? 'Euro-omrekening niet beschikbaar' : 'Geen gesloten trades';
     }
     row.append(description, amount);
     return row;
@@ -261,8 +271,17 @@ function renderBotSettings(draft, index) {
     return input;
   }
 
-  const maxDailyLoss = moneyField('Maximaal dagverlies (USD)', draft.maxDailyLoss);
-  const budget = moneyField('Maximaal inzetbudget (USD)', draft.budget);
+  const euroSettings = draft.currency === 'EUR';
+  if (!euroSettings && (Number.isFinite(draft.maxDailyLoss) || Number.isFinite(draft.budget))) {
+    const hint = document.createElement('p');
+    const previous = [Number.isFinite(draft.maxDailyLoss) && 'dagverlies ' + value(draft.maxDailyLoss),
+      Number.isFinite(draft.budget) && 'inzetbudget ' + value(draft.budget)].filter(Boolean);
+    hint.className = 'previous-usd';
+    hint.textContent = 'Vorige USD-instellingen: ' + previous.join(', ') + '. Vul je limieten in euro in.';
+    form.append(hint);
+  }
+  const maxDailyLoss = moneyField('Maximaal dagverlies (€)', euroSettings ? draft.maxDailyLoss : undefined);
+  const budget = moneyField('Maximaal inzetbudget (€)', euroSettings ? draft.budget : undefined);
   const save = document.createElement('button');
   save.type = 'submit';
   save.textContent = 'Instellingen bewaren';
@@ -278,7 +297,7 @@ function renderBotSettings(draft, index) {
       return;
     }
     const next = [...botDrafts];
-    next[index] = {...draft, enabled:enabled.checked, maxDailyLoss:lossAmount, budget:budgetAmount};
+    next[index] = {...draft, currency:'EUR', enabled:enabled.checked, maxDailyLoss:lossAmount, budget:budgetAmount};
     try {
       localStorage.setItem(botStorage, JSON.stringify(next));
     } catch {
@@ -287,6 +306,7 @@ function renderBotSettings(draft, index) {
     }
     botDrafts = next;
     renderBotDashboard();
+    form.querySelector('.previous-usd')?.remove();
     status.textContent = 'Instellingen bewaard.';
   };
   details.append(summary, form);
@@ -357,7 +377,8 @@ function showBotTest(profile, name = '') {
   set('bot-test-period',dateOnly.format(test.from) + ' – ' + dateOnly.format(test.to) + ' · ' + test.bars + ' intervallen');
   set('bot-closed',test.closed);
   set('bot-win',test.closed ? Math.round(100 * test.wins / test.closed) + '%' : '—');
-  set('bot-net',test.closed ? value(test.net) : '—');
+  const net = botNetInEur(test);
+  set('bot-net',net === null ? (test.closed ? 'Wisselkoers niet beschikbaar' : '—') : euros.format(net));
   set('bot-status','Historische simulatie geladen.');
   testResult.hidden = false;
 }
