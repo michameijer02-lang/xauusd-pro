@@ -81,13 +81,23 @@ function clean(value = '') {
 }
 const tag = (xml, name) => xml.match(new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + name + '>','i'))?.[1];
 
-async function rss(query, edition) {
+async function rssFeed(url, publisher, allowed) {
+  const xml = await get(url, false);
+  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 8).map(([, item]) => {
+    const link = clean(tag(item, 'link'));
+    let safe = false;
+    try {
+      const location = new URL(link);
+      safe = location.protocol === 'https:' && location.hostname === allowed;
+    } catch {}
+    return { title: clean(tag(item, 'title')), url: link, safe,
+      date: Date.parse(clean(tag(item, 'pubDate'))), source: publisher ?? (clean(tag(item, 'source')) || 'Nieuws') };
+  }).filter(row => row.title && row.safe && Number.isFinite(row.date));
+}
+
+function rss(query, edition) {
   const params = new URLSearchParams({ q: query + ' when:3d', hl: 'en-' + edition, gl: edition, ceid: edition + ':en' });
-  const xml = await get('https://news.google.com/rss/search?' + params, false);
-  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 8).map(([, item]) => ({
-    title: clean(tag(item, 'title')), url: clean(tag(item, 'link')),
-    date: Date.parse(clean(tag(item, 'pubDate'))), source: clean(tag(item, 'source')) || edition
-  })).filter(row => row.title && row.url.startsWith('https://news.google.com/') && Number.isFinite(row.date));
+  return rssFeed('https://news.google.com/rss/search?' + params, null, 'news.google.com');
 }
 
 async function telegram(channel) {
@@ -103,13 +113,16 @@ async function telegram(channel) {
 export async function research() {
   const channels = (process.env.TELEGRAM_CHANNELS || 'financialjuice').split(',')
     .map(x => x.trim()).filter(x => /^[\w]{5,32}$/.test(x)).slice(0, 8);
-  const result = await Promise.allSettled([
+  const newsTasks = [
     rss('gold price OR XAUUSD OR Federal Reserve dollar', 'US'),
     rss('gold price OR central banks OR ECB rates', 'GB'),
     rss('gold price OR China gold OR India gold', 'IN'),
-    ...channels.map(telegram)
-  ]);
+    rssFeed('https://www.federalreserve.gov/feeds/press_monetary.xml', 'Federal Reserve', 'www.federalreserve.gov'),
+    rssFeed('https://www.ecb.europa.eu/rss/press.html', 'ECB', 'www.ecb.europa.eu'),
+    rssFeed('https://www.boj.or.jp/en/rss/whatsnew.xml', 'Bank of Japan', 'www.boj.or.jp')
+  ];
+  const result = await Promise.allSettled([...newsTasks, ...channels.map(telegram)]);
   const sort = (group, max) => [...new Map(group.flatMap(x => x.value ?? []).map(x => [x.title, x])).values()]
     .sort((a,b) => b.date-a.date).slice(0,max);
-  return { news: sort(result.slice(0,3), 14), telegram: sort(result.slice(3), 10), checked: Date.now() };
+  return { news: sort(result.slice(0, newsTasks.length), 14), telegram: sort(result.slice(newsTasks.length), 10), checked: Date.now() };
 }
