@@ -51,3 +51,9 @@ footer{margin-top:16px}#push-status:not(:empty){margin-bottom:10px}@media(max-wi
 .bots-overview{margin-top:12px}
 .bots-overview .back-link{margin:8px 0 0}
 #bot-summary{overflow-wrap:anywhere}
+
+.bot-list-heading{margin-top:16px}
+#bot-list{max-height:none;margin-top:6px}
+#bot-list li{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#bot-list li span{overflow-wrap:anywhere}
+#bot-list button{flex:none}

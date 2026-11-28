@@ -75,9 +75,11 @@
         <input id="bot-name" required maxlength="60" value="Mijn XAUUSD-bot">
         <label for="bot-profile">Strategie</label>
         <select id="bot-profile"><option value="scalp">Scalping</option><option value="day" selected>Daytrading</option><option value="swing">Swingtrading</option></select>
-        <div class="bot-actions"><button type="submit">Concept bewaren</button><button id="bot-test" type="button">Bekijk backtest</button></div>
+        <div class="bot-actions"><button type="submit">Testbot toevoegen</button><button id="bot-test" type="button">Bekijk backtest</button></div>
       </form>
       <p id="bot-status" role="status"></p>
+      <h2 class="bot-list-heading">Opgeslagen testbots</h2>
+      <ul id="bot-list"></ul>
       <div id="bot-test-result" hidden>
         <h2 id="bot-test-title"></h2>
         <p id="bot-test-period"></p>

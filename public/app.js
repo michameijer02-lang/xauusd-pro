@@ -191,22 +191,46 @@ async function load() {
   } catch { render(); }
   finally { loading = false; }
 }
-const botStorage = 'xauusd-bot-draft';
+const botStorage = 'xauusd-bot-drafts';
 const botForm = $('bot-form');
 const botProfile = $('bot-profile');
 const testResult = $('bot-test-result');
-function showBotSummary(name, profile) {
-  const strategy = [...botProfile.options].find(option => option.value === profile);
-  if (strategy) set('bot-summary', name + ' · ' + strategy.textContent + ' · Concept');
-}
+const botStrategies = new Map([...botProfile.options].map(option => [option.value, option.textContent]));
+const validDraft = draft => typeof draft?.name === 'string' && draft.name.trim() && botStrategies.has(draft.profile);
+let botDrafts = [];
 try {
-  const draft = JSON.parse(localStorage.getItem(botStorage) || 'null');
-  if (typeof draft?.name === 'string' && [...botProfile.options].some(option => option.value === draft.profile)) {
-    $('bot-name').value = draft.name;
-    botProfile.value = draft.profile;
-    showBotSummary(draft.name, draft.profile);
+  const saved = JSON.parse(localStorage.getItem(botStorage) ?? 'null');
+  if (Array.isArray(saved)) botDrafts = saved.filter(validDraft);
+  else {
+    const legacy = JSON.parse(localStorage.getItem('xauusd-bot-draft') ?? 'null');
+    if (validDraft(legacy)) botDrafts = [legacy];
   }
 } catch {}
+
+function renderBotDrafts() {
+  const rows = botDrafts.map(draft => {
+    const row = document.createElement('li');
+    const description = document.createElement('span');
+    description.textContent = draft.name + ' · ' + botStrategies.get(draft.profile);
+    const test = document.createElement('button');
+    test.type = 'button';
+    test.textContent = 'Bekijk backtest';
+    test.setAttribute('aria-label','Bekijk backtest voor ' + draft.name);
+    test.onclick = () => showBotTest(draft.profile, draft.name);
+    row.append(description, test);
+    return row;
+  });
+  if (!rows.length) {
+    const row = document.createElement('li');
+    row.textContent = 'Nog geen testbots opgeslagen.';
+    rows.push(row);
+  }
+  $('bot-list').replaceChildren(...rows);
+  set('bot-summary', botDrafts.length
+    ? botDrafts.length + (botDrafts.length === 1 ? ' opgeslagen testbot' : ' opgeslagen testbots')
+    : 'Nog geen botconcept opgeslagen.');
+}
+
 botForm.addEventListener('submit', event => {
   event.preventDefault();
   const name = $('bot-name').value.trim();
@@ -214,33 +238,40 @@ botForm.addEventListener('submit', event => {
     set('bot-status','Vul een botnaam in.');
     return;
   }
+  const next = [...botDrafts, {name, profile:botProfile.value}];
   try {
-    localStorage.setItem(botStorage, JSON.stringify({name, profile:botProfile.value}));
-    showBotSummary(name, botProfile.value);
-    set('bot-status','Concept bewaard op dit apparaat.');
+    localStorage.setItem(botStorage, JSON.stringify(next));
   } catch {
     set('bot-status','Bewaren op dit apparaat lukt niet.');
+    return;
   }
+  botDrafts = next;
+  renderBotDrafts();
+  $('bot-name').value = '';
+  testResult.hidden = true;
+  set('bot-status',name + ' is bewaard op dit apparaat.');
 });
+renderBotDrafts();
 botForm.addEventListener('input', () => {
   testResult.hidden = true;
   set('bot-status','');
 });
-$('bot-test').addEventListener('click', () => {
-  const test = data?.tests?.[botProfile.value];
+function showBotTest(profile, name = '') {
+  const test = data?.tests?.[profile];
   if (!test?.bars) {
     testResult.hidden = true;
     set('bot-status','De historische gegevens zijn nog niet beschikbaar.');
     return;
   }
-  set('bot-test-title','Backtest · ' + botProfile.selectedOptions[0].textContent);
+  set('bot-test-title',[name, 'Backtest', botStrategies.get(profile)].filter(Boolean).join(' · '));
   set('bot-test-period',dateOnly.format(test.from) + ' – ' + dateOnly.format(test.to) + ' · ' + test.bars + ' intervallen');
   set('bot-closed',test.closed);
   set('bot-win',test.closed ? Math.round(100 * test.wins / test.closed) + '%' : '—');
   set('bot-net',test.closed ? value(test.net) : '—');
   set('bot-status','Historische simulatie geladen.');
   testResult.hidden = false;
-});
+}
+$('bot-test').addEventListener('click', () => showBotTest(botProfile.value));
 
 const menu = $('site-menu');
 const links = [...menu.querySelectorAll('a')];
