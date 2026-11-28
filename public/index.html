@@ -27,8 +27,11 @@
   <p id="push-status" role="status"></p>
   <div id="dashboard" tabindex="-1">
   <section class="hero"><div class="quote"><div><p class="eyebrow">XAU/USD · spotgoud</p><h1 id="price">—</h1><p id="source">Koers ophalen…</p></div><span id="status" class="pill">Verbinden</span></div>
-  <canvas id="chart" role="img" aria-label="Historische slotkoersen"></canvas><p id="series"></p></section>
-  <nav aria-label="Strategie"><button data-profile="scalp">Scalping</button><button data-profile="day" aria-pressed="true">Daytrading</button><button data-profile="swing">Swingtrading</button></nav>
+  <nav aria-label="Tijdframe voor grafiek en modelsignaal"><button data-profile="scalp">15 min</button><button data-profile="day" aria-pressed="true">1 uur</button><button data-profile="swing">1 dag</button></nav>
+  <canvas id="chart" tabindex="0" role="img" aria-label="Historische slotkoersen. Gebruik de pijltjestoetsen om koerspunten te bekijken."></canvas>
+  <div class="chart-history"><button id="chart-older" type="button" disabled>Ouder</button><span id="chart-range"></span><button id="chart-newer" type="button" disabled>Nieuwer</button></div>
+  <p id="chart-point" aria-live="polite" hidden></p><p id="series"></p></section>
+
   <section class="grid">
     <article id="modelsignaal" tabindex="-1"><div class="heading"><h2>Modelsignaal</h2><span id="side" class="pill">NO TRADE</span></div><p id="reason">Wachten op marktdata.</p>
       <dl id="levels"><div><dt>Entry</dt><dd id="entry">—</dd></div><div><dt>Stop loss</dt><dd id="stop">—</dd></div><div><dt>Take profit</dt><dd id="target">—</dd></div></dl>

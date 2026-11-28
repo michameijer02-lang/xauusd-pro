@@ -88,7 +88,7 @@ async function update() {
     const reason = pause || (!data.quote?.fresh ? 'Geen recente spotkoers.' : '')
       || (age > allowedAge ? 'Recente intervallen ontbreken.' : '');
     const setup = reason ? { side: 'NO TRADE', reason } : signal(bars, profile, data.quote.price);
-    setups[key] = { ...profile, ...setup, chart: bars.slice(-75).map(({t,c}) => [t,c]) };
+    setups[key] = { ...profile, ...setup, chart: bars.slice(-300).map(({t,c}) => [t,c]) };
     tests[key] = backtest(bars, profile);
     if (setup.side !== 'NO TRADE' && stored.direction[key] !== setup.side) {
       const item = { ...setup, id: key + ':' + setup.t + ':' + setup.side, profile: key, label: profile.label, date: now,

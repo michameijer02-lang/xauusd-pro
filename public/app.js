@@ -32,8 +32,58 @@ function list(id, items, empty) {
   }
   $(id).replaceChildren(...nodes);
 }
+let chartPoints = [];
+let selectedTime;
+let chartOffset = 0;
+const chartPageSize = 75;
+function drawHistory(points) {
+  const maxOffset = Math.max(0, Math.floor((points.length - 1) / chartPageSize) * chartPageSize);
+  chartOffset = Math.min(chartOffset, maxOffset);
+  const end = points.length - chartOffset;
+  const start = Math.max(0, end - chartPageSize);
+  $('chart-older').disabled = start === 0;
+  $('chart-newer').disabled = chartOffset === 0;
+  set('chart-range', end > start ? dateOnly.formatRange(points[start][0], points[end - 1][0]) : '');
+  draw(points.slice(start, end));
+}
+for (const [id, change] of [['chart-older',chartPageSize],['chart-newer',-chartPageSize]]) {
+  $(id).onclick = () => {
+    chartOffset = Math.max(0, chartOffset + change);
+    selectedTime = undefined;
+    render();
+  };
+}
+const chart = $('chart');
+function inspectChart(index) {
+  const point = chartPoints[Math.max(0, Math.min(index, chartPoints.length - 1))];
+  if (!point) return;
+  selectedTime = point[0];
+  draw(chartPoints);
+}
+chart.addEventListener('click', event => {
+  if (chartPoints.length < 2) return;
+  const bounds = chart.getBoundingClientRect();
+  const fraction = Math.max(0, Math.min(1, (event.clientX - bounds.left - 4) / Math.max(1, bounds.width - 67)));
+  const target = chartPoints[0][0] + fraction * (chartPoints.at(-1)[0] - chartPoints[0][0]);
+  const nearest = chartPoints.reduce((best, point, index) =>
+    Math.abs(point[0] - target) < Math.abs(chartPoints[best][0] - target) ? index : best, 0);
+  inspectChart(nearest);
+});
+chart.addEventListener('keydown', event => {
+  if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key) || !chartPoints.length) return;
+  event.preventDefault();
+  const current = chartPoints.findIndex(([time]) => time === selectedTime);
+  if (event.key === 'Home') inspectChart(0);
+  else if (event.key === 'End') inspectChart(chartPoints.length - 1);
+  else inspectChart(current < 0 ? chartPoints.length - 1 : current + (event.key === 'ArrowLeft' ? -1 : 1));
+});
+
 function draw(points) {
-  const chart = $('chart');
+  chartPoints = points;
+  const readout = $('chart-point');
+  const selected = points.find(([time]) => time === selectedTime);
+  readout.hidden = !selected;
+  if (selected) set('chart-point', date.format(selected[0]) + ' · ' + value(selected[1]));
   const width = chart.clientWidth;
   const height = chart.clientHeight;
   const scale = window.devicePixelRatio || 1;
@@ -53,7 +103,7 @@ function draw(points) {
   const high = Math.max(...prices);
   const margin = 12;
   const span = Math.max(high - low, 0.01);
-  const x = t => 4 + (t-times[0]) / (times.at(-1)-times[0]) * Math.max(1,width-67);
+  const x = t => 4 + (t-times[0]) / Math.max(1,times.at(-1)-times[0]) * Math.max(1,width-67);
   const y = n => height-margin - ((n-low) / span) * (height-2*margin);
   ctx.fillStyle = '#a8b3a6';
   for (const level of [low,(low+high)/2,high]) {
@@ -69,6 +119,19 @@ function draw(points) {
   ctx.strokeStyle = '#ebcd82';
   points.forEach(([t,p],i) => i ? ctx.lineTo(x(t),y(p)) : ctx.moveTo(x(t),y(p)));
   ctx.stroke();
+  if (selected) {
+    const [t, price] = selected;
+    ctx.strokeStyle = '#a8b3a6';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x(t), margin);
+    ctx.lineTo(x(t), height - margin);
+    ctx.stroke();
+    ctx.fillStyle = '#ebcd82';
+    ctx.beginPath();
+    ctx.arc(x(t), y(price), 4, 0, 2 * Math.PI);
+    ctx.fill();
+  }
 }
 function mt5Details() {
   const setup = data?.setups?.[active];
@@ -127,13 +190,13 @@ function render() {
     $('mt5-details').value = '';
     set('mt5-status','');
   }
-  set('series',setup ? setup.interval + ' · ' + data.seriesSource : '');
+  set('series',setup ? setup.label + ' · ' + setup.interval + ' · ' + data.seriesSource : '');
   const available = Boolean(test?.bars);
   set('range',available ? dateOnly.format(test.from) + ' – ' + dateOnly.format(test.to) + ' · ' + test.bars + ' intervallen' + (test.open ? ' · één open positie' : '') : 'Historie tijdelijk niet beschikbaar.');
   set('closed',available ? test.closed : '—');
   set('win',test?.closed ? Math.round(100*test.wins/test.closed) + '%' : '—');
   set('net',test?.closed ? value(test.net) : '—');
-  if (!$('dashboard').hidden) draw(setup?.chart || []);
+  if (!$('dashboard').hidden) drawHistory(setup?.chart || []);
 }
 function renderResults() {
   const filter = $('results-filter').value;
@@ -557,6 +620,10 @@ $('push').addEventListener('click', async () => {
   finally { $('push').disabled = false; }
 });
 document.querySelectorAll('[data-profile]').forEach(button => button.addEventListener('click',() => {
+  if (active !== button.dataset.profile) {
+    selectedTime = undefined;
+    chartOffset = 0;
+  }
   active = button.dataset.profile;
   document.querySelectorAll('[data-profile]').forEach(item => item.setAttribute('aria-pressed',String(item===button)));
   render();
