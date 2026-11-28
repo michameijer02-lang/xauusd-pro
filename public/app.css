@@ -48,7 +48,7 @@ footer{margin-top:16px}#push-status:not(:empty){margin-bottom:10px}@media(max-wi
 .bot-actions{display:flex;flex-wrap:wrap;gap:8px;margin-block:4px}
 #bot-test-result,.bot-live{margin-top:14px}
 
-.bots-overview{margin-top:12px}
+.bots-overview{margin:12px 0}
 .bots-overview .back-link{margin:8px 0 0}
 #bot-summary{overflow-wrap:anywhere}
 

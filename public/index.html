@@ -28,13 +28,6 @@
   <div id="dashboard" tabindex="-1">
   <section class="hero"><div class="quote"><div><p class="eyebrow">XAU/USD · spotgoud</p><h1 id="price">—</h1><p id="source">Koers ophalen…</p></div><span id="status" class="pill">Verbinden</span></div>
   <canvas id="chart" role="img" aria-label="Historische slotkoersen"></canvas><p id="series"></p></section>
-  <article class="bots-overview" aria-labelledby="bots-overview-title">
-    <div class="heading"><h2 id="bots-overview-title">Bots</h2><span class="pill">Livehandel uit</span></div>
-    <p id="bot-summary">Nog geen botconcept opgeslagen.</p>
-    <ul id="bot-dashboard-results" aria-label="Resultaten per testbot" hidden></ul>
-    <p id="bot-fx" hidden></p>
-    <a class="back-link" href="#bots">Bekijk bots en backtests</a>
-  </article>
   <nav aria-label="Strategie"><button data-profile="scalp">Scalping</button><button data-profile="day" aria-pressed="true">Daytrading</button><button data-profile="swing">Swingtrading</button></nav>
   <section class="grid">
     <article id="modelsignaal" tabindex="-1"><div class="heading"><h2>Modelsignaal</h2><span id="side" class="pill">NO TRADE</span></div><p id="reason">Wachten op marktdata.</p>
@@ -50,6 +43,13 @@
       <details><summary>Testaannames</summary><p>Signaal op afgesloten intervallen, instap bij de volgende opening of bij de volgende slotkoers als de opening ontbreekt. Stop krijgt voorrang als stop en doel in dezelfde candle vallen. Vaste kosten van $0,30 per gesloten trade. Intraday gebruikt koerssamples, waardoor tussentijdse extremen kunnen ontbreken.</p></details>
     </article>
   </section>
+  <article class="bots-overview" aria-labelledby="bots-overview-title">
+    <div class="heading"><h2 id="bots-overview-title">Bots</h2><span class="pill">Livehandel uit</span></div>
+    <p id="bot-summary">Nog geen botconcept opgeslagen.</p>
+    <ul id="bot-dashboard-results" aria-label="Resultaten per testbot" hidden></ul>
+    <p id="bot-fx" hidden></p>
+    <a class="back-link" href="#bots">Bekijk bots en backtests</a>
+  </article>
   <section class="grid">
     <article id="wereldnieuws" tabindex="-1"><h2>Wereldnieuws</h2><p>Goud, de dollar en centrale banken</p><ul id="news"></ul></article>
     <article id="telegram-bronnen" tabindex="-1"><h2>Openbare Telegram-bronnen</h2><p>Ongeverifieerde berichten ter context</p><ul id="telegram"></ul></article>
