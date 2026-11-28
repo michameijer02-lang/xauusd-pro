@@ -92,13 +92,39 @@ function render() {
   set('net',test?.closed ? value(test.net) : '—');
   draw(setup?.chart || []);
 }
+function renderResults() {
+  const filter = $('results-filter').value;
+  const entries = history.filter(item => filter === 'all' || item.profile === filter);
+  const counts = { win: 0, loss: 0, open: 0, unknown: 0 };
+  for (const item of entries) counts[item.outcome ?? 'unknown']++;
+  const total = counts.win + counts.loss;
+  const percent = new Intl.NumberFormat('nl-NL', { style: 'percent', maximumFractionDigits: 1 });
+  const scored = count => total ? percent.format(count / total) + ' (' + count + ')' : '— (0)';
+  set('wins-forward', scored(counts.win));
+  set('losses-forward', scored(counts.loss));
+  set('open-forward', counts.open);
+  set('unknown-forward', counts.unknown);
+  set('results-basis', total ? 'Berekend over ' + total + ' beoordeelde signalen.' : 'Nog geen beoordeelde signalen in deze selectie.');
+  const labels = { win: 'Goed · take profit', loss: 'Fout · stop loss', open: 'Open', unknown: 'Onbekend' };
+  list('history', entries.map(item => ({
+    title: item.label + ' · ' + item.side + ' · ' + labels[item.outcome ?? 'unknown'],
+    source: 'Entry ' + value(item.entry) + ' · SL ' + value(item.stop) + ' · TP ' + value(item.target)
+      + (item.closedAt ? ' · Uitkomst ' + date.format(item.closedAt) : ''), date: item.date
+  })), 'Er zijn nog geen signalen in deze selectie.');
+}
+
 function received(snapshot) {
   data = snapshot;
-  history = [...new Map([...(data.history || []), ...history].map(item => [item.id,item])).values()]
-    .sort((a,b) => b.date-a.date).slice(0,250);
+  const remote = new Map((data.history || []).map(item => [item.id, item]));
+  for (const item of history) {
+    const latest = remote.get(item.id);
+    const resolved = item.outcome === 'win' || item.outcome === 'loss';
+    if (resolved && latest?.outcome !== 'win' && latest?.outcome !== 'loss') remote.set(item.id, item);
+    else if (!latest) remote.set(item.id, item.outcome === 'open' ? { ...item, outcome: 'unknown' } : item);
+  }
+  history = [...remote.values()].sort((a,b) => b.date-a.date).slice(0,250);
   try { localStorage.setItem('xauusd-history',JSON.stringify(history)); } catch {}
-  list('history',history.map(item => ({title:item.label + ' · ' + item.side + ' · Entry ' + value(item.entry),
-    source:'SL ' + value(item.stop) + ' · TP ' + value(item.target),date:item.date})), 'Er zijn nog geen signalen ontvangen.');
+  renderResults();
   list('news',data.news,data.checked ? 'Geen nieuws ontvangen bij de laatste controle.' : 'Nieuws ophalen…');
   list('telegram',data.telegram,'Geen openbare berichten opgehaald. Open de bron rechtstreeks.');
   if (!data.telegram.length) {
@@ -169,6 +195,7 @@ document.querySelectorAll('[data-profile]').forEach(button => button.addEventLis
 }));
 window.addEventListener('resize',render);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
-list('history',history.map(item => ({title:item.label + ' · ' + item.side,source:'Entry ' + value(item.entry),date:item.date})), 'Er zijn nog geen signalen ontvangen.');
+$('results-filter').addEventListener('change', renderResults);
+renderResults();
 load();
 setInterval(load,30000);

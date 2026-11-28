@@ -2,6 +2,7 @@ import http from 'node:http';
 import { readFile, mkdir, writeFile, rename } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import webPush from 'web-push';
+import { trackOutcome } from './outcomes.mjs';
 import { market, research } from './sources.mjs';
 import { backtest, profiles, signal } from './strategy.mjs';
 
@@ -67,6 +68,7 @@ async function update() {
   const setups = {};
   const tests = {};
   const newSignals = [];
+  stored.history = stored.history.map(item => trackOutcome(item, pause ? null : data.quote, now));
   for (const [key, profile] of Object.entries(profiles)) {
     const bars = data.sets[key] ?? [];
     const age = now - (bars.at(-1)?.t ?? 0);
@@ -77,7 +79,8 @@ async function update() {
     setups[key] = { ...profile, ...setup, chart: bars.slice(-75).map(({t,c}) => [t,c]) };
     tests[key] = backtest(bars, profile);
     if (setup.side !== 'NO TRADE' && stored.direction[key] !== setup.side) {
-      const item = { ...setup, id: key + ':' + setup.t + ':' + setup.side, profile: key, label: profile.label, date: now };
+      const item = { ...setup, id: key + ':' + setup.t + ':' + setup.side, profile: key, label: profile.label, date: now,
+        outcome: 'open', lastObserved: data.quote.asOf };
       if (!stored.history.some(x => x.id === item.id)) {
         stored.history.unshift(item);
         newSignals.push(item);

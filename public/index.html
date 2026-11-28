@@ -27,7 +27,15 @@
     <article><h2>Wereldnieuws</h2><p>Goud, de dollar en centrale banken</p><ul id="news"></ul></article>
     <article><h2>Openbare Telegram-bronnen</h2><p>Ongeverifieerde berichten ter context</p><ul id="telegram"></ul></article>
   </section>
-  <article><h2>Signaalhistorie</h2><p>Modelwisselingen voor alle strategieën. Dit apparaat bewaart ontvangen signalen.</p><ul id="history"></ul></article>
+  <article id="results"><h2>Signaalresultaten</h2>
+    <p>De app volgt elk modelsignaal vanaf de voorgestelde instap. Je hoeft de trade zelf niet te nemen.</p>
+    <label for="results-filter">Strategie</label>
+    <select id="results-filter"><option value="all">Alle strategieën</option><option value="scalp">Scalping</option><option value="day">Daytrading</option><option value="swing">Swingtrading</option></select>
+    <dl class="outcomes"><div><dt>Goed · take profit</dt><dd id="wins-forward">—</dd></div><div><dt>Fout · stop loss</dt><dd id="losses-forward">—</dd></div><div><dt>Open</dt><dd id="open-forward">0</dd></div><div><dt>Onbekend</dt><dd id="unknown-forward">0</dd></div></dl>
+    <p id="results-basis">De percentages tellen alleen signalen met een vastgestelde uitkomst.</p>
+    <ul id="history"></ul>
+    <details><summary>Hoe telt de app?</summary><p>De eerste koers die de app op of voorbij een grens ziet, bepaalt de uitkomst. De app controleert ongeveer elke minuut. Tussen twee controles kan een grens kort geraakt worden. Bij een koersgat, of als de server een gevolgd signaal kwijt is, telt de app het signaal als onbekend. Dit zijn modelresultaten zonder handelskosten. De app bewaart de laatste 250 ontvangen signalen op dit apparaat.</p></details>
+  </article>
   <footer>Installeer via Safari → Deel → Zet op beginscherm. Modelsignalen zijn bedoeld voor onderzoek. Gratis hosting pauzeert bij inactiviteit.</footer>
 </main>
 </body></html>
