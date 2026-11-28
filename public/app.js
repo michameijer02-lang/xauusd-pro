@@ -1,0 +1,174 @@
+const $ = id => document.getElementById(id);
+const money = new Intl.NumberFormat('nl-NL', {style:'currency',currency:'USD'});
+const date = new Intl.DateTimeFormat('nl-NL',{dateStyle:'short',timeStyle:'short'});
+const dateOnly = new Intl.DateTimeFormat('nl-NL',{dateStyle:'short'});
+let active = 'day';
+let data;
+let history = [];
+try { history = JSON.parse(localStorage.getItem('xauusd-history') || '[]'); } catch {}
+const value = n => Number.isFinite(n) ? money.format(n) : '—';
+const set = (id,text) => { $(id).textContent = text; };
+
+function list(id, items, empty) {
+  const nodes = items.map(item => {
+    const li = document.createElement('li');
+    const title = document.createElement(item.url ? 'a' : 'span');
+    if (item.url) {
+      title.href = item.url;
+      title.target = '_blank';
+      title.rel = 'noopener noreferrer';
+    }
+    title.textContent = item.title;
+    const details = document.createElement('small');
+    details.textContent = [item.source, Number.isFinite(item.date) ? date.format(item.date) : ''].filter(Boolean).join(' · ');
+    li.append(title,details);
+    return li;
+  });
+  if (!nodes.length) {
+    const li = document.createElement('li');
+    li.textContent = empty;
+    nodes.push(li);
+  }
+  $(id).replaceChildren(...nodes);
+}
+function draw(points) {
+  const chart = $('chart');
+  const width = chart.clientWidth;
+  const height = chart.clientHeight;
+  const scale = window.devicePixelRatio || 1;
+  chart.width = width * scale;
+  chart.height = height * scale;
+  const ctx = chart.getContext('2d');
+  ctx.scale(scale,scale);
+  ctx.font = '11px system-ui';
+  if (points.length < 2) {
+    ctx.fillStyle = '#a8b3a6';
+    ctx.fillText('Onvoldoende koershistorie', 5, height/2);
+    return;
+  }
+  const prices = points.map(p => p[1]);
+  const times = points.map(p => p[0]);
+  const low = Math.min(...prices);
+  const high = Math.max(...prices);
+  const margin = 12;
+  const span = Math.max(high - low, 0.01);
+  const x = t => 4 + (t-times[0]) / (times.at(-1)-times[0]) * Math.max(1,width-67);
+  const y = n => height-margin - ((n-low) / span) * (height-2*margin);
+  ctx.fillStyle = '#a8b3a6';
+  for (const level of [low,(low+high)/2,high]) {
+    ctx.strokeStyle = '#405044';
+    ctx.beginPath();
+    ctx.moveTo(4,y(level));
+    ctx.lineTo(width-58,y(level));
+    ctx.stroke();
+    ctx.fillText(level.toFixed(2),width-54,y(level)+4);
+  }
+  ctx.beginPath();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#ebcd82';
+  points.forEach(([t,p],i) => i ? ctx.lineTo(x(t),y(p)) : ctx.moveTo(x(t),y(p)));
+  ctx.stroke();
+}
+function render() {
+  const setup = data?.setups?.[active];
+  const test = data?.tests?.[active];
+  const quote = data?.quote;
+  const current = data && Date.now() - data.checked < 150000;
+  const fresh = current && quote?.fresh && Date.now() - quote.asOf <= 300000;
+  const side = current && (fresh || setup?.side === 'NO TRADE') ? (setup?.side || 'NO TRADE') : 'NO TRADE';
+  set('price',value(quote?.price));
+  set('source',quote ? quote.source + ' · USD per troy ounce · ' + date.format(quote.asOf) : 'Spotkoers tijdelijk niet beschikbaar');
+  set('status',data?.pause || (fresh ? 'Recente spotkoers' : 'Geen actuele koers'));
+  $('status').dataset.tone = fresh && !data?.pause ? 'buy' : 'stale';
+  set('side',side);
+  $('side').dataset.tone = side.toLowerCase();
+  set('reason',!current ? 'Verbinding of update ontbreekt.' : (fresh || setup?.side === 'NO TRADE') ? setup?.reason : 'Geen recente spotkoers.');
+  for (const name of ['entry','stop','target']) set(name,value(side !== 'NO TRADE' ? setup?.[name] : null));
+  set('series',setup ? setup.interval + ' · ' + data.seriesSource : '');
+  const available = Boolean(test?.bars);
+  set('range',available ? dateOnly.format(test.from) + ' – ' + dateOnly.format(test.to) + ' · ' + test.bars + ' intervallen' + (test.open ? ' · één open positie' : '') : 'Historie tijdelijk niet beschikbaar.');
+  set('closed',available ? test.closed : '—');
+  set('win',test?.closed ? Math.round(100*test.wins/test.closed) + '%' : '—');
+  set('net',test?.closed ? value(test.net) : '—');
+  draw(setup?.chart || []);
+}
+function received(snapshot) {
+  data = snapshot;
+  history = [...new Map([...(data.history || []), ...history].map(item => [item.id,item])).values()]
+    .sort((a,b) => b.date-a.date).slice(0,250);
+  try { localStorage.setItem('xauusd-history',JSON.stringify(history)); } catch {}
+  list('history',history.map(item => ({title:item.label + ' · ' + item.side + ' · Entry ' + value(item.entry),
+    source:'SL ' + value(item.stop) + ' · TP ' + value(item.target),date:item.date})), 'Er zijn nog geen signalen ontvangen.');
+  list('news',data.news,data.checked ? 'Geen nieuws ontvangen bij de laatste controle.' : 'Nieuws ophalen…');
+  list('telegram',data.telegram,'Geen openbare berichten opgehaald. Open de bron rechtstreeks.');
+  if (!data.telegram.length) {
+    const link = document.createElement('a');
+    link.textContent = '@financialjuice openen';
+    link.href = 'https://t.me/s/financialjuice';
+    link.rel = 'noopener noreferrer';
+    link.target = '_blank';
+    $('telegram').append(Object.assign(document.createElement('li'),{}));
+    $('telegram').lastElementChild.append(link);
+  }
+  render();
+}
+let loading = false;
+async function load() {
+  if (loading) return;
+  loading = true;
+  try {
+    const response = await fetch('/api/dashboard',{signal:AbortSignal.timeout(20000)});
+    if (!response.ok) throw new Error('Dashboard niet beschikbaar');
+    received(await response.json());
+  } catch { render(); }
+  finally { loading = false; }
+}
+const registration = 'serviceWorker' in navigator ? navigator.serviceWorker.register('/sw.js').catch(() => null) : Promise.resolve(null);
+function applicationKey(key) {
+  const raw = atob(key.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(key.length/4)*4,'='));
+  return Uint8Array.from(raw,c => c.charCodeAt(0));
+}
+async function connect(sub, remove) {
+  const response = await fetch('/api/push',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({subscription:sub.toJSON(),remove})});
+  if (!response.ok) throw new Error((await response.json()).error);
+}
+let pushActive = false;
+$('push').addEventListener('click', async () => {
+  if (!data?.pushKey || !('PushManager' in window)) {
+    set('push-status','Open de app vanaf je iPhone-beginscherm om meldingen in te schakelen.');
+    return;
+  }
+  $('push').disabled = true;
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') throw new Error('Toestemming voor meldingen ontbreekt.');
+    const reg = await registration;
+    if (!reg) throw new Error('Installatie ontbreekt.');
+    await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (pushActive && sub) {
+      await connect(sub,true);
+      await sub.unsubscribe();
+      pushActive = false;
+      set('push-status','Meldingen uitgeschakeld.');
+    } else {
+      sub ||= await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:applicationKey(data.pushKey)});
+      await connect(sub,false);
+      pushActive = true;
+      set('push-status','Meldingen ingeschakeld. Er is een testmelding verstuurd.');
+    }
+    set('push',pushActive ? 'Meldingen uitzetten' : 'Meldingen');
+  } catch (error) { set('push-status',error.message || 'Meldingen tijdelijk niet beschikbaar.'); }
+  finally { $('push').disabled = false; }
+});
+document.querySelectorAll('[data-profile]').forEach(button => button.addEventListener('click',() => {
+  active = button.dataset.profile;
+  document.querySelectorAll('[data-profile]').forEach(item => item.setAttribute('aria-pressed',String(item===button)));
+  render();
+}));
+window.addEventListener('resize',render);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+list('history',history.map(item => ({title:item.label + ' · ' + item.side,source:'Entry ' + value(item.entry),date:item.date})), 'Er zijn nog geen signalen ontvangen.');
+load();
+setInterval(load,30000);

@@ -1,0 +1,177 @@
+import http from 'node:http';
+import { readFile, mkdir, writeFile, rename } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import webPush from 'web-push';
+import { market, research } from './sources.mjs';
+import { backtest, profiles, signal } from './strategy.mjs';
+
+const dir = resolve(process.env.DATA_DIR || '/tmp/xauusd-pro');
+await mkdir(dir, { recursive: true, mode: 0o700 });
+const stateFile = resolve(dir, 'app-state.json');
+let stored = { history: [], subscriptions: [], direction: {} };
+try { stored = JSON.parse(await readFile(stateFile, 'utf8')); }
+catch (error) { if (error.code !== 'ENOENT') throw error; }
+let writes = Promise.resolve();
+function save() {
+  const snapshot = JSON.stringify(stored);
+  writes = writes.catch(() => {}).then(async () => {
+    await writeFile(stateFile + '.tmp', snapshot, { mode: 0o600 });
+    await rename(stateFile + '.tmp', stateFile);
+  });
+  return writes;
+}
+
+const publicKey = process.env.VAPID_PUBLIC_KEY || '';
+const privateKey = process.env.VAPID_PRIVATE_KEY || '';
+const pushEnabled = Boolean(publicKey && privateKey && process.env.RENDER_EXTERNAL_URL);
+if (pushEnabled) webPush.setVapidDetails(process.env.RENDER_EXTERNAL_URL, publicKey, privateKey);
+const hours = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', hourCycle: 'h23'
+});
+function marketWindow(now) {
+  const parts = Object.fromEntries(hours.formatToParts(now).map(x => [x.type,x.value]));
+  const hour = Number(parts.hour);
+  if (parts.weekday === 'Sat' || (parts.weekday === 'Fri' && hour >= 17)
+    || (parts.weekday === 'Sun' && hour < 18)) return 'Weekendpauze';
+  return hour === 17 ? 'Dagelijkse marktpauze' : '';
+}
+
+async function notify(setups) {
+  if (!pushEnabled || !setups.length || !stored.subscriptions.length) return;
+  const payload = JSON.stringify({ title: 'XAUUSD PRO', body: setups.map(item =>
+    item.label + ' ' + item.side + ' · Entry ' + item.entry + ' · SL ' + item.stop + ' · TP ' + item.target
+  ).join('\n') });
+  await Promise.all(stored.subscriptions.map(async sub => {
+    try { await webPush.sendNotification(sub, payload, { TTL: 120, timeout: 6000 }); }
+    catch (error) {
+      if ([404,410].includes(error.statusCode)) stored.subscriptions =
+        stored.subscriptions.filter(x => x.endpoint !== sub.endpoint);
+    }
+  }));
+}
+
+let headlines = { news: [], telegram: [], checked: null };
+let newsTask;
+function refreshNews() {
+  return newsTask ??= research().then(value => { headlines = value; }).finally(() => { newsTask = undefined; });
+}
+let snapshot;
+let task;
+function refresh() {
+  return task ??= update().finally(() => { task = undefined; });
+}
+async function update() {
+  const data = await market();
+  const now = Date.now();
+  const pause = marketWindow(now);
+  const setups = {};
+  const tests = {};
+  const newSignals = [];
+  for (const [key, profile] of Object.entries(profiles)) {
+    const bars = data.sets[key] ?? [];
+    const age = now - (bars.at(-1)?.t ?? 0);
+    const allowedAge = key === 'swing' ? 96 * 3600_000 : 3 * profile.minutes * 60_000;
+    const reason = pause || (!data.quote?.fresh ? 'Geen recente spotkoers.' : '')
+      || (age > allowedAge ? 'Recente intervallen ontbreken.' : '');
+    const setup = reason ? { side: 'NO TRADE', reason } : signal(bars, profile, data.quote.price);
+    setups[key] = { ...profile, ...setup, chart: bars.slice(-75).map(({t,c}) => [t,c]) };
+    tests[key] = backtest(bars, profile);
+    if (setup.side !== 'NO TRADE' && stored.direction[key] !== setup.side) {
+      const item = { ...setup, id: key + ':' + setup.t + ':' + setup.side, profile: key, label: profile.label, date: now };
+      if (!stored.history.some(x => x.id === item.id)) {
+        stored.history.unshift(item);
+        newSignals.push(item);
+      }
+    }
+    stored.direction[key] = setup.side;
+  }
+  stored.history = stored.history.slice(0, 250);
+  snapshot = { quote: data.quote, pause, setups, tests, seriesSource: data.seriesSource, checked: now };
+  await save();
+  await notify(newSignals);
+  await save();
+}
+
+function safeSubscription(sub) {
+  try {
+    const url = new URL(sub.endpoint);
+    return url.protocol === 'https:' && !url.port && !url.username && !url.password && !url.hash
+      && (url.hostname === 'web.push.apple.com' || url.hostname.endsWith('.push.apple.com'))
+      && sub.endpoint.length < 1200 && /^[\w-]{87}$/.test(sub.keys?.p256dh ?? '')
+      && /^[\w-]{22}$/.test(sub.keys?.auth ?? '');
+  } catch { return false; }
+}
+async function body(req) {
+  let value = '';
+  for await (const chunk of req) {
+    value += chunk;
+    if (value.length > 4096) return null;
+  }
+  try { return JSON.parse(value); } catch { return null; }
+}
+const files = {
+  '/': ['index.html', 'text/html; charset=utf-8'], '/app.css': ['app.css', 'text/css'],
+  '/app.js': ['app.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'],
+  '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],
+  '/icon-192.png': ['icon-192.png', 'image/png'], '/icon-512.png': ['icon-512.png', 'image/png']
+};
+const staticFiles = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([path,[name,type]]) =>
+  [path, [await readFile(new URL('./public/' + name, import.meta.url)), type]])));
+const server = http.createServer(async (req, res) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+  if (process.env.RENDER) res.setHeader('Strict-Transport-Security','max-age=31536000');
+  const send = (status, data) => {
+    res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store'});
+    res.end(JSON.stringify(data));
+  };
+  const path = req.url.split('?')[0];
+  try {
+    if (req.method === 'GET' && path === '/health') return send(200,{ok:true});
+    if (req.method === 'GET' && path === '/api/dashboard') {
+      if (!snapshot) await refresh();
+      if (!headlines.checked) refreshNews().catch(() => {});
+      return send(200, { ...snapshot, ...headlines, history: stored.history, pushKey: pushEnabled ? publicKey : null });
+    }
+    if (req.method === 'POST' && path === '/api/push') {
+      if (!pushEnabled || req.headers.origin !== process.env.RENDER_EXTERNAL_URL
+        || req.headers['content-type'] !== 'application/json') return send(403, { error: 'Push niet beschikbaar.' });
+      const data = await body(req);
+      if (!data || !safeSubscription(data.subscription)) return send(400, { error: 'Alleen Apple Web Push wordt ondersteund.' });
+      const sub = data.subscription;
+      const sameEndpoint = x => x.endpoint === sub.endpoint;
+      if (!data.remove && !stored.subscriptions.some(sameEndpoint) && stored.subscriptions.length >= 100)
+        return send(429, { error: 'Limiet bereikt.' });
+      stored.subscriptions = stored.subscriptions.filter(x => !sameEndpoint(x));
+      if (!data.remove) stored.subscriptions.push({ endpoint: sub.endpoint, keys: sub.keys });
+      await save();
+      if (!data.remove) {
+        try {
+          await webPush.sendNotification(sub, JSON.stringify({ title: 'XAUUSD PRO', body: 'Pushmeldingen zijn ingeschakeld.' }), { TTL: 60, timeout: 6000 });
+        } catch {
+          stored.subscriptions = stored.subscriptions.filter(x => !sameEndpoint(x));
+          await save();
+          return send(502, { error: 'Apple kon de testmelding niet aannemen.' });
+        }
+      }
+      return send(200, { ok: true });
+    }
+    if (req.method === 'GET' && Object.hasOwn(staticFiles,path)) {
+      const [data,type] = staticFiles[path];
+      res.writeHead(200, {'Content-Type': type, 'Cache-Control': 'no-cache'});
+      return res.end(data);
+    }
+    send(404, { error: 'Pagina niet gevonden.' });
+  } catch {
+    if (!res.headersSent) send(503, { error: 'Tijdelijk niet beschikbaar.' });
+    else res.end();
+  }
+});
+server.listen(Number(process.env.PORT || 8080), '0.0.0.0');
+const safely = fn => fn().catch(error => console.error('Achtergrondtaak mislukt:', error.message));
+setInterval(() => safely(refresh), 60_000);
+setInterval(() => safely(refreshNews), 300_000);
+safely(refresh);
+safely(refreshNews);
