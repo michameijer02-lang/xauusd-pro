@@ -191,25 +191,71 @@ async function load() {
   } catch { render(); }
   finally { loading = false; }
 }
+const botStorage = 'xauusd-bot-draft';
+const botForm = $('bot-form');
+const botProfile = $('bot-profile');
+const testResult = $('bot-test-result');
+try {
+  const draft = JSON.parse(localStorage.getItem(botStorage) || 'null');
+  if (typeof draft?.name === 'string' && [...botProfile.options].some(option => option.value === draft.profile)) {
+    $('bot-name').value = draft.name;
+    botProfile.value = draft.profile;
+  }
+} catch {}
+botForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const name = $('bot-name').value.trim();
+  if (!name) {
+    set('bot-status','Vul een botnaam in.');
+    return;
+  }
+  try {
+    localStorage.setItem(botStorage, JSON.stringify({name, profile:botProfile.value}));
+    set('bot-status','Concept bewaard op dit apparaat.');
+  } catch {
+    set('bot-status','Bewaren op dit apparaat lukt niet.');
+  }
+});
+botForm.addEventListener('input', () => {
+  testResult.hidden = true;
+  set('bot-status','');
+});
+$('bot-test').addEventListener('click', () => {
+  const test = data?.tests?.[botProfile.value];
+  if (!test?.bars) {
+    testResult.hidden = true;
+    set('bot-status','De historische gegevens zijn nog niet beschikbaar.');
+    return;
+  }
+  set('bot-test-title','Backtest · ' + botProfile.selectedOptions[0].textContent);
+  set('bot-test-period',dateOnly.format(test.from) + ' – ' + dateOnly.format(test.to) + ' · ' + test.bars + ' intervallen');
+  set('bot-closed',test.closed);
+  set('bot-win',test.closed ? Math.round(100 * test.wins / test.closed) + '%' : '—');
+  set('bot-net',test.closed ? value(test.net) : '—');
+  set('bot-status','Historische simulatie geladen.');
+  testResult.hidden = false;
+});
+
 const menu = $('site-menu');
 const links = [...menu.querySelectorAll('a')];
 const destinations = new Set(links.map(link => link.hash.slice(1)));
 function navigate(moveFocus = false) {
   const requested = location.hash.slice(1);
   const destination = destinations.has(requested) ? requested : 'dashboard';
-  const showResults = destination === 'results';
-  $('dashboard').hidden = showResults;
-  $('results').hidden = !showResults;
+  const standalonePage = ['results','bots'].includes(destination);
+  $('dashboard').hidden = standalonePage;
+  $('results').hidden = destination !== 'results';
+  $('bots').hidden = destination !== 'bots';
   for (const link of links) {
-    if (link.hash === '#' + destination) link.setAttribute('aria-current', showResults || destination === 'dashboard' ? 'page' : 'location');
+    if (link.hash === '#' + destination) link.setAttribute('aria-current', standalonePage || destination === 'dashboard' ? 'page' : 'location');
     else link.removeAttribute('aria-current');
   }
   menu.open = false;
-  if (!showResults) render();
+  if (!standalonePage) render();
   if (moveFocus || destinations.has(requested)) {
-    const target = $(showResults ? 'results-title' : destination);
+    const target = $(standalonePage ? destination + '-title' : destination);
     target.focus({preventScroll:true});
-    if (showResults || destination === 'dashboard') window.scrollTo(0,0);
+    if (standalonePage || destination === 'dashboard') window.scrollTo(0,0);
     else target.scrollIntoView({block:'start'});
   }
 }

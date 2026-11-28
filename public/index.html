@@ -16,6 +16,7 @@
         <a href="#dashboard">Dashboard</a>
         <a href="#modelsignaal">Actueel signaal</a>
         <a href="#results">Signaalresultaten</a>
+        <a href="#bots">Bots</a>
         <a href="#backtest">Backtest</a>
         <a href="#wereldnieuws">Wereldnieuws</a>
         <a href="#telegram-bronnen">Telegram-bronnen</a>
@@ -58,6 +59,27 @@
     <ul id="history"></ul>
     <details><summary>Hoe telt de app?</summary><p>De eerste koers die de app op of voorbij een grens ziet, bepaalt de uitkomst. De app controleert ongeveer elke minuut. Tussen twee controles kan een grens kort geraakt worden. Bij een koersgat, of als de server een gevolgd signaal kwijt is, telt de app het signaal als onbekend. Dit zijn modelresultaten zonder handelskosten. De app bewaart de laatste 250 ontvangen signalen op dit apparaat.</p></details>
     </article>
+  </section>
+  <section id="bots" aria-labelledby="bots-title" hidden>
+    <a class="back-link" href="#dashboard">← Terug naar dashboard</a>
+    <article>
+      <div class="heading"><h1 id="bots-title" tabindex="-1">Bots</h1><span class="pill">Testomgeving</span></div>
+      <p>Bewaar een botconcept en bekijk de historische simulatie voor de gekozen XAUUSD-strategie.</p>
+      <form id="bot-form">
+        <label for="bot-name">Botnaam</label>
+        <input id="bot-name" required maxlength="60" value="Mijn XAUUSD-bot">
+        <label for="bot-profile">Strategie</label>
+        <select id="bot-profile"><option value="scalp">Scalping</option><option value="day" selected>Daytrading</option><option value="swing">Swingtrading</option></select>
+        <div class="bot-actions"><button type="submit">Concept bewaren</button><button id="bot-test" type="button">Bekijk backtest</button></div>
+      </form>
+      <p id="bot-status" role="status"></p>
+      <div id="bot-test-result" hidden>
+        <h2 id="bot-test-title"></h2>
+        <p id="bot-test-period"></p>
+        <dl><div><dt>Gesloten trades</dt><dd id="bot-closed"></dd></div><div><dt>Winsttrades</dt><dd id="bot-win"></dd></div><div><dt>Netto USD/oz</dt><dd id="bot-net"></dd></div></dl>
+      </div>
+    </article>
+    <article class="bot-live"><h2>Livehandel</h2><p>Uitgeschakeld. Voor livehandel moet eerst een geteste bot aan MT5 Desktop of een VPS worden gekoppeld.</p></article>
   </section>
   <footer>Installeer via Safari → Deel → Zet op beginscherm. Modelsignalen zijn bedoeld voor onderzoek. Gratis hosting pauzeert bij inactiviteit.</footer>
 </main>

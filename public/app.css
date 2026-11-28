@@ -41,3 +41,9 @@ footer{margin-top:16px}#push-status:not(:empty){margin-bottom:10px}@media(max-wi
 #mt5-export{margin:12px 0}
 #mt5-status{display:block;margin-top:6px}
 #mt5-details{width:100%;margin-top:8px;padding:8px;font:inherit}
+
+#bots-title{font-size:clamp(1.5rem,5vw,2.4rem)}
+#bot-form{display:grid;gap:8px;margin-top:14px;max-width:450px}
+#bot-name{min-width:0;padding:7px;border:1px solid var(--border);border-radius:8px;background:#131b15;color:inherit;font:inherit}
+.bot-actions{display:flex;flex-wrap:wrap;gap:8px;margin-block:4px}
+#bot-test-result,.bot-live{margin-top:14px}
