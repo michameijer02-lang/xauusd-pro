@@ -37,3 +37,7 @@ footer{margin-top:16px}#push-status:not(:empty){margin-bottom:10px}@media(max-wi
 #results-title{font-size:clamp(1.5rem,5vw,2.4rem);letter-spacing:-.03em;margin-bottom:8px}
 #dashboard,#dashboard article{scroll-margin-block-start:12px}
 @media(max-width:375px){.header-start{gap:8px}.brand img{width:29px;height:29px}.brand{font-size:.82rem;gap:5px}#site-menu summary{gap:5px;padding:7px}}
+
+#mt5-export{margin:12px 0}
+#mt5-status{display:block;margin-top:6px}
+#mt5-details{width:100%;margin-top:8px;padding:8px;font:inherit}

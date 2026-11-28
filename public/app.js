@@ -69,6 +69,41 @@ function draw(points) {
   points.forEach(([t,p],i) => i ? ctx.lineTo(x(t),y(p)) : ctx.moveTo(x(t),y(p)));
   ctx.stroke();
 }
+function mt5Details() {
+  const setup = data?.setups?.[active];
+  const quote = data?.quote;
+  const now = Date.now();
+  if (!setup || data.pause || !quote?.fresh || now - data.checked >= 150000 ||
+      now - quote.asOf > 300000 || !['BUY','SELL'].includes(setup.side) ||
+      ![setup.entry, setup.stop, setup.target].every(price => Number.isFinite(price) && price > 0)) return '';
+  return [
+    'XAUUSD ' + setup.side,
+    'Instap: ' + setup.entry.toFixed(2),
+    'Stop loss: ' + setup.stop.toFixed(2),
+    'Take profit: ' + setup.target.toFixed(2)
+  ].join('\n');
+}
+
+$('mt5-copy').addEventListener('click', async () => {
+  const details = mt5Details();
+  if (!details) {
+    $('mt5-details').hidden = true;
+    set('mt5-status','Dit signaal is niet meer actueel.');
+    return;
+  }
+  const field = $('mt5-details');
+  field.value = details;
+  field.hidden = false;
+  try {
+    await navigator.clipboard.writeText(details);
+    set('mt5-status','Gekopieerd. Neem de waarden over in je MT5-order.');
+  } catch {
+    field.focus();
+    field.select();
+    set('mt5-status','Selecteer en kopieer de waarden hieronder.');
+  }
+});
+
 function render() {
   const setup = data?.setups?.[active];
   const test = data?.tests?.[active];
@@ -84,6 +119,13 @@ function render() {
   $('side').dataset.tone = side.toLowerCase();
   set('reason',!current ? 'Verbinding of update ontbreekt.' : (fresh || setup?.side === 'NO TRADE') ? setup?.reason : 'Geen recente spotkoers.');
   for (const name of ['entry','stop','target']) set(name,value(side !== 'NO TRADE' ? setup?.[name] : null));
+  const details = mt5Details();
+  $('mt5-export').hidden = !details;
+  if ($('mt5-details').value !== details) {
+    $('mt5-details').hidden = true;
+    $('mt5-details').value = '';
+    set('mt5-status','');
+  }
   set('series',setup ? setup.interval + ' · ' + data.seriesSource : '');
   const available = Boolean(test?.bars);
   set('range',available ? dateOnly.format(test.from) + ' – ' + dateOnly.format(test.to) + ' · ' + test.bars + ' intervallen' + (test.open ? ' · één open positie' : '') : 'Historie tijdelijk niet beschikbaar.');

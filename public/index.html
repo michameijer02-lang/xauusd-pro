@@ -31,6 +31,11 @@
   <section class="grid">
     <article id="modelsignaal" tabindex="-1"><div class="heading"><h2>Modelsignaal</h2><span id="side" class="pill">NO TRADE</span></div><p id="reason">Wachten op marktdata.</p>
       <dl id="levels"><div><dt>Entry</dt><dd id="entry">—</dd></div><div><dt>Stop loss</dt><dd id="stop">—</dd></div><div><dt>Take profit</dt><dd id="target">—</dd></div></dl>
+      <div id="mt5-export" hidden>
+        <button id="mt5-copy" type="button">Kopieer signaal voor MT5</button>
+        <span id="mt5-status" role="status"></span>
+        <textarea id="mt5-details" aria-label="Ordergegevens voor MetaTrader 5" rows="5" readonly hidden></textarea>
+      </div>
     </article>
     <article id="backtest" tabindex="-1"><div class="heading"><h2>Backtest</h2><span class="pill">Simulatie</span></div><p id="range">Wachten op historie.</p>
       <dl><div><dt>Gesloten trades</dt><dd id="closed">—</dd></div><div><dt>Winsttrades</dt><dd id="win">—</dd></div><div><dt>Netto USD/oz</dt><dd id="net">—</dd></div></dl>
