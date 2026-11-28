@@ -90,7 +90,7 @@ function render() {
   set('closed',available ? test.closed : '—');
   set('win',test?.closed ? Math.round(100*test.wins/test.closed) + '%' : '—');
   set('net',test?.closed ? value(test.net) : '—');
-  draw(setup?.chart || []);
+  if (!$('dashboard').hidden) draw(setup?.chart || []);
 }
 function renderResults() {
   const filter = $('results-filter').value;
@@ -149,6 +149,43 @@ async function load() {
   } catch { render(); }
   finally { loading = false; }
 }
+const menu = $('site-menu');
+const links = [...menu.querySelectorAll('a')];
+const destinations = new Set(links.map(link => link.hash.slice(1)));
+function navigate(moveFocus = false) {
+  const requested = location.hash.slice(1);
+  const destination = destinations.has(requested) ? requested : 'dashboard';
+  const showResults = destination === 'results';
+  $('dashboard').hidden = showResults;
+  $('results').hidden = !showResults;
+  for (const link of links) {
+    if (link.hash === '#' + destination) link.setAttribute('aria-current', showResults || destination === 'dashboard' ? 'page' : 'location');
+    else link.removeAttribute('aria-current');
+  }
+  menu.open = false;
+  if (!showResults) render();
+  if (moveFocus || destinations.has(requested)) {
+    const target = $(showResults ? 'results-title' : destination);
+    target.focus({preventScroll:true});
+    if (showResults || destination === 'dashboard') window.scrollTo(0,0);
+    else target.scrollIntoView({block:'start'});
+  }
+}
+menu.addEventListener('click', event => {
+  const link = event.target.closest('a');
+  if (link?.hash === location.hash) navigate(true);
+});
+document.addEventListener('click', event => {
+  if (menu.open && !menu.contains(event.target)) menu.open = false;
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && menu.open) {
+    menu.open = false;
+    menu.querySelector('summary').focus();
+  }
+});
+window.addEventListener('hashchange', () => navigate(true));
+navigate();
 const registration = 'serviceWorker' in navigator ? navigator.serviceWorker.register('/sw.js').catch(() => null) : Promise.resolve(null);
 function applicationKey(key) {
   const raw = atob(key.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(key.length/4)*4,'='));

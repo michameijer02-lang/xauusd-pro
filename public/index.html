@@ -8,26 +8,43 @@
 <script type="module" src="/app.js"></script>
 </head>
 <body>
-<header><div class="brand"><img src="/icon-192.png" width="38" height="38" alt=""><span>XAUUSD <b>PRO</b></span></div><button id="push">Meldingen</button></header>
+<header>
+  <div class="header-start">
+    <details class="site-menu" id="site-menu">
+      <summary aria-label="Navigatiemenu"><span class="menu-icon" aria-hidden="true"></span><span>Menu</span></summary>
+      <nav class="menu-links" aria-label="Hoofdnavigatie">
+        <a href="#dashboard">Dashboard</a>
+        <a href="#modelsignaal">Actueel signaal</a>
+        <a href="#results">Signaalresultaten</a>
+        <a href="#backtest">Backtest</a>
+        <a href="#wereldnieuws">Wereldnieuws</a>
+        <a href="#telegram-bronnen">Telegram-bronnen</a>
+      </nav>
+    </details>
+    <div class="brand"><img src="/icon-192.png" width="38" height="38" alt=""><span>XAUUSD <b>PRO</b></span></div></div><button id="push">Meldingen</button></header>
 <main>
   <p id="push-status" role="status"></p>
+  <div id="dashboard" tabindex="-1">
   <section class="hero"><div class="quote"><div><p class="eyebrow">XAU/USD · spotgoud</p><h1 id="price">—</h1><p id="source">Koers ophalen…</p></div><span id="status" class="pill">Verbinden</span></div>
   <canvas id="chart" role="img" aria-label="Historische slotkoersen"></canvas><p id="series"></p></section>
   <nav aria-label="Strategie"><button data-profile="scalp">Scalping</button><button data-profile="day" aria-pressed="true">Daytrading</button><button data-profile="swing">Swingtrading</button></nav>
   <section class="grid">
-    <article><div class="heading"><h2>Modelsignaal</h2><span id="side" class="pill">NO TRADE</span></div><p id="reason">Wachten op marktdata.</p>
+    <article id="modelsignaal" tabindex="-1"><div class="heading"><h2>Modelsignaal</h2><span id="side" class="pill">NO TRADE</span></div><p id="reason">Wachten op marktdata.</p>
       <dl id="levels"><div><dt>Entry</dt><dd id="entry">—</dd></div><div><dt>Stop loss</dt><dd id="stop">—</dd></div><div><dt>Take profit</dt><dd id="target">—</dd></div></dl>
     </article>
-    <article><div class="heading"><h2>Backtest</h2><span class="pill">Simulatie</span></div><p id="range">Wachten op historie.</p>
+    <article id="backtest" tabindex="-1"><div class="heading"><h2>Backtest</h2><span class="pill">Simulatie</span></div><p id="range">Wachten op historie.</p>
       <dl><div><dt>Gesloten trades</dt><dd id="closed">—</dd></div><div><dt>Winsttrades</dt><dd id="win">—</dd></div><div><dt>Netto USD/oz</dt><dd id="net">—</dd></div></dl>
       <details><summary>Testaannames</summary><p>Signaal op afgesloten intervallen, instap bij de volgende opening of bij de volgende slotkoers als de opening ontbreekt. Stop krijgt voorrang als stop en doel in dezelfde candle vallen. Vaste kosten van $0,30 per gesloten trade. Intraday gebruikt koerssamples, waardoor tussentijdse extremen kunnen ontbreken.</p></details>
     </article>
   </section>
   <section class="grid">
-    <article><h2>Wereldnieuws</h2><p>Goud, de dollar en centrale banken</p><ul id="news"></ul></article>
-    <article><h2>Openbare Telegram-bronnen</h2><p>Ongeverifieerde berichten ter context</p><ul id="telegram"></ul></article>
+    <article id="wereldnieuws" tabindex="-1"><h2>Wereldnieuws</h2><p>Goud, de dollar en centrale banken</p><ul id="news"></ul></article>
+    <article id="telegram-bronnen" tabindex="-1"><h2>Openbare Telegram-bronnen</h2><p>Ongeverifieerde berichten ter context</p><ul id="telegram"></ul></article>
   </section>
-  <article id="results"><h2>Signaalresultaten</h2>
+  </div>
+  <section id="results" aria-labelledby="results-title" hidden>
+    <a class="back-link" href="#dashboard">← Terug naar dashboard</a>
+    <article><h1 id="results-title" tabindex="-1">Signaalresultaten</h1>
     <p>De app volgt elk modelsignaal vanaf de voorgestelde instap. Je hoeft de trade zelf niet te nemen.</p>
     <label for="results-filter">Strategie</label>
     <select id="results-filter"><option value="all">Alle strategieën</option><option value="scalp">Scalping</option><option value="day">Daytrading</option><option value="swing">Swingtrading</option></select>
@@ -35,7 +52,8 @@
     <p id="results-basis">De percentages tellen alleen signalen met een vastgestelde uitkomst.</p>
     <ul id="history"></ul>
     <details><summary>Hoe telt de app?</summary><p>De eerste koers die de app op of voorbij een grens ziet, bepaalt de uitkomst. De app controleert ongeveer elke minuut. Tussen twee controles kan een grens kort geraakt worden. Bij een koersgat, of als de server een gevolgd signaal kwijt is, telt de app het signaal als onbekend. Dit zijn modelresultaten zonder handelskosten. De app bewaart de laatste 250 ontvangen signalen op dit apparaat.</p></details>
-  </article>
+    </article>
+  </section>
   <footer>Installeer via Safari → Deel → Zet op beginscherm. Modelsignalen zijn bedoeld voor onderzoek. Gratis hosting pauzeert bij inactiviteit.</footer>
 </main>
 </body></html>
