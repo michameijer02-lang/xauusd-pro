@@ -73,6 +73,48 @@
       <p id="external-status" role="status">Bronnen ophalen…</p>
       <p>Zet Meldingen aan vanuit de app op je iPhone-beginscherm voor nieuwe signalen.</p>
     </article>
+    <details class="signal-tools">
+      <summary>Meldingen per bron</summary>
+      <form id="signal-notify">
+        <label><input type="checkbox" value="Modelsignaal" checked> Modelsignaal</label>
+        <label><input type="checkbox" value="Forex GDP" checked> Forex GDP</label>
+        <label><input type="checkbox" value="NuggetCalls" checked> NuggetCalls</label>
+        <label><input type="checkbox" value="GOLDX" checked> GOLDX</label>
+        <label><input type="checkbox" value="XAU Empire" checked> XAU Empire</label>
+        <button type="submit">Voorkeuren bewaren</button>
+        <p id="signal-notify-status" role="status"></p>
+      </form>
+    </details>
+    <details class="signal-tools" id="risk-tools">
+      <summary>Risicocalculator voor MT5</summary>
+      <form id="risk-form">
+        <div class="risk-fields">
+          <label>Instap (USD)<input name="entry" type="number" inputmode="decimal" min="0.01" step="any" required></label>
+          <label>Stop-loss (USD)<input name="stop" type="number" inputmode="decimal" min="0.01" step="any" required></label>
+          <label>Maximaal risico (€)<input name="risk" type="number" inputmode="decimal" min="0.01" step="any" required></label>
+          <label>Contractgrootte (oz/lot)<input name="contract" type="number" inputmode="decimal" min="0.01" step="any" value="100" required></label>
+          <label>Volumestap (lot)<input name="step" type="number" inputmode="decimal" min="0.001" step="any" value="0.01" required></label>
+        </div>
+        <button type="submit">Bereken in lots</button>
+        <p>Voor standaard XAUUSD. Controleer de contractspecificatie in MT5. Berekening zonder spread, commissie of koersslippage.</p>
+        <p id="risk-result" role="status"></p>
+      </form>
+    </details>
+    <details class="signal-tools">
+      <summary>Mijn demojournaal</summary>
+      <p>Noteer je eigen uitkomsten per signalenkaart. Het journaal wordt op dit apparaat bewaard.</p>
+      <ul id="demo-summary"></ul>
+    </details>
+    <dialog id="demo-dialog">
+      <form id="demo-form">
+        <h2>Demo-uitkomst noteren</h2>
+        <p id="demo-source"></p>
+        <label>Uitkomst <select name="outcome"><option value="closed">Gesloten</option><option value="missed">Instap gemist</option><option value="open">Open</option></select></label>
+        <label id="demo-amount">Nettoresultaat (€)<input name="net" type="number" inputmode="decimal" step="0.01"></label>
+        <div class="bot-actions"><button type="submit">Bewaren</button><button id="demo-cancel" type="button">Sluiten</button></div>
+        <p id="demo-status" role="status"></p>
+      </form>
+    </dialog>
     <div id="external-cards"></div>
     <article class="external-source-card">
       <h2>Bronnen</h2>

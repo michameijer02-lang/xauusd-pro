@@ -92,3 +92,14 @@ footer{margin-top:16px}#push-status:not(:empty){margin-bottom:10px}@media(max-wi
 .external-signal a,.external-source-card a{color:var(--gold)}
 .external-source-card p{margin-top:10px}
 @media(max-width:640px){#external-cards{grid-template-columns:1fr}}
+
+.signal-tools{background:#1b241c;border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px}
+.signal-tools summary{cursor:pointer;color:var(--gold)}
+.signal-tools form,#demo-form{display:grid;gap:8px;margin-top:10px}
+.risk-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.risk-fields label,#demo-form label{display:grid;gap:4px;min-width:0}
+.risk-fields input,#demo-form input{width:100%;min-width:0;background:#131b15;color:inherit;border:1px solid var(--border);border-radius:8px;padding:7px;font:inherit}
+#demo-dialog{width:min(420px,calc(100% - 30px));background:#1b241c;color:inherit;border:1px solid var(--border);border-radius:14px}
+#demo-dialog::backdrop{background:#020703aa}
+
+#demo-form label[hidden]{display:none}

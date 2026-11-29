@@ -39,10 +39,10 @@ function marketWindow(now) {
   return hour === 17 ? 'Dagelijkse marktpauze' : '';
 }
 
-async function sendPush(message) {
+async function sendPush(message, select = () => true) {
   if (!pushEnabled || !stored.subscriptions.length) return;
   const payload = JSON.stringify(message);
-  await Promise.all(stored.subscriptions.map(async sub => {
+  await Promise.all(stored.subscriptions.filter(select).map(async sub => {
     try { await webPush.sendNotification(sub, payload, { TTL: 120, timeout: 6000 }); }
     catch (error) {
       if ([404,410].includes(error.statusCode)) stored.subscriptions =
@@ -55,7 +55,7 @@ function notify(setups) {
   if (!setups.length) return;
   return sendPush({ title: 'XAUUSD PRO', body: setups.map(item =>
     item.label + ' ' + item.side + ' · Entry ' + item.entry + ' · SL ' + item.stop + ' · TP ' + item.target
-  ).join('\n') });
+  ).join('\n') }, sub => !sub.sources || sub.sources.includes('Modelsignaal'));
 }
 
 function collectNewExternal(sources, seen, now) {
@@ -90,19 +90,24 @@ function refreshExternal() {
       const saved = previous.get(source.name);
       const signals = [...new Map([...(saved?.signals ?? []), ...source.signals]
         .map(signal => [signal.url, signal])).values()].sort((a,b) => b.date-a.date).slice(0,25);
-      return {...source, signals};
+      return {...source, signals, lastSuccess:source.ok ? Date.now() : saved?.lastSuccess ?? null};
     })};
     const {fresh, next} = collectNewExternal(sources, stored.seenExternal ?? {}, external.checked);
     if (JSON.stringify(next) === JSON.stringify(stored.seenExternal)) return;
     stored.seenExternal = next;
     await save();
     if (fresh.length) {
-      const first = fresh.at(-1);
-      await sendPush({
-        title: fresh.length === 1 ? 'Nieuw XAUUSD-signaal · ' + first.source : fresh.length + ' nieuwe XAUUSD-signalen',
-        body: first.direction + ' · Instap ' + first.entry + ' · SL ' + first.stop + ' · TP ' + first.targets[0],
-        destination: 'signalen'
-      });
+      const bySource = new Map();
+      for (const signal of fresh) {
+        if (!bySource.has(signal.source) || bySource.get(signal.source).date < signal.date) {
+          bySource.set(signal.source, signal);
+        }
+      }
+      await Promise.all([...bySource.values()].map(signal => sendPush({
+        title:'Nieuw XAUUSD-signaal · ' + signal.source,
+        body:signal.direction + ' · Instap ' + signal.entry + ' · SL ' + signal.stop + ' · TP ' + signal.targets[0],
+        destination:'signalen'
+      }, sub => !sub.sources || sub.sources.includes(signal.source))));
       await save();
     }
   }).finally(() => { externalTask = undefined; });
@@ -215,12 +220,17 @@ const server = http.createServer(async (req, res) => {
       if (!data || !safeSubscription(data.subscription)) return send(400, { error: 'Alleen Apple Web Push wordt ondersteund.' });
       const sub = data.subscription;
       const sameEndpoint = x => x.endpoint === sub.endpoint;
+      const existing = stored.subscriptions.find(sameEndpoint);
+      if (data.preferencesOnly && !existing) return send(409, {error:'Zet eerst Meldingen aan.'});
+      const allowedSources = ['Modelsignaal', 'Forex GDP', 'NuggetCalls', 'GOLDX', 'XAU Empire'];
+      const sources = Array.isArray(data.sources)
+        ? allowedSources.filter(source => data.sources.includes(source)) : existing?.sources;
       if (!data.remove && !stored.subscriptions.some(sameEndpoint) && stored.subscriptions.length >= 100)
         return send(429, { error: 'Limiet bereikt.' });
       stored.subscriptions = stored.subscriptions.filter(x => !sameEndpoint(x));
-      if (!data.remove) stored.subscriptions.push({ endpoint: sub.endpoint, keys: sub.keys });
+      if (!data.remove) stored.subscriptions.push({ endpoint: sub.endpoint, keys: sub.keys, sources });
       await save();
-      if (!data.remove) {
+      if (!data.remove && !data.preferencesOnly) {
         try {
           await webPush.sendNotification(sub, JSON.stringify({ title: 'XAUUSD PRO', body: 'Pushmeldingen zijn ingeschakeld.' }), { TTL: 60, timeout: 6000 });
         } catch {

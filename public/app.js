@@ -221,6 +221,7 @@ function renderResults() {
 
 function received(snapshot) {
   data = snapshot;
+  document.querySelectorAll('[data-signal-position]').forEach(refreshSignalPosition);
   const remote = new Map((data.history || []).map(item => [item.id, item]));
   for (const item of history) {
     const latest = remote.get(item.id);
@@ -567,6 +568,105 @@ function sourceLink(text, url) {
   return link;
 }
 
+const riskForm = $('risk-form');
+const demoForm = $('demo-form');
+const demoStorage = 'xauusd-demo-journal';
+let demoJournal = [];
+let demoSignal;
+try {
+  const saved = JSON.parse(localStorage.getItem(demoStorage) ?? '[]');
+  if (Array.isArray(saved)) demoJournal = saved;
+} catch {}
+
+function entryPrices(value) {
+  return value.split(/[-–—]/).map(part => Number(part.trim().replace(',', '.')));
+}
+
+function refreshSignalPosition(node) {
+  const age = Math.max(0, Math.floor((Date.now() - Number(node.dataset.posted)) / 60_000));
+  const quote = data?.quote;
+  const [first, last = first] = entryPrices(node.dataset.signalPosition);
+  const fresh = quote?.fresh && !data.pause && Date.now() - quote.asOf <= 300_000;
+  let position = 'Geen actuele koersvergelijking';
+  if (fresh && first > 0 && last > 0) {
+    position = quote.price < Math.min(first,last) ? 'Koers onder instapzone'
+      : quote.price > Math.max(first,last) ? 'Koers boven instapzone' : 'Koers binnen instapzone';
+  }
+  node.textContent = (age < 60 ? age + ' min oud' : age < 1440
+    ? Math.floor(age / 60) + ' uur oud' : Math.floor(age / 1440) + ' dagen oud') + ' · ' + position;
+}
+
+function setRiskFromSignal(signal) {
+  const prices = entryPrices(signal.entry);
+  riskForm.elements.entry.value = signal.direction === 'BUY' ? Math.max(...prices) : Math.min(...prices);
+  riskForm.elements.stop.value = Number(signal.stop.replace(',', '.'));
+  $('risk-tools').open = true;
+  set('risk-result','');
+  riskForm.elements.risk.focus();
+}
+
+function positionLots(risk, entry, stop, contract, step, usdPerEur) {
+  if (![risk, entry, stop, contract, step, usdPerEur].every(n => Number.isFinite(n) && n > 0) || entry === stop) return null;
+  return Math.floor(risk * usdPerEur / (Math.abs(entry - stop) * contract * step) + 1e-12) * step;
+}
+riskForm.onsubmit = event => {
+  event.preventDefault();
+  const fields = ['risk','entry','stop','contract','step'].map(name => riskForm.elements[name].valueAsNumber);
+  const lots = positionLots(...fields,data?.eurRate?.usdPerEur);
+  set('risk-result',lots === null ? 'Controleer de prijzen en de beschikbaarheid van de ECB-wisselkoers.'
+    : lots === 0 ? 'Dit risico laat geen volledige volumestap toe.'
+    : new Intl.NumberFormat('nl-NL',{maximumFractionDigits:8}).format(lots) + ' lot op basis van je stop-loss.');
+};
+
+function renderDemoJournal() {
+  const totals = new Map();
+  for (const item of demoJournal) {
+    const row = totals.get(item.source) ?? {closed:0, missed:0, open:0, net:0};
+    if (Object.hasOwn(row, item.outcome) && item.outcome !== 'net') row[item.outcome]++;
+    if (item.outcome === 'closed' && Number.isFinite(item.net)) row.net += item.net;
+    totals.set(item.source,row);
+  }
+  const rows = [...totals].map(([source,row]) => Object.assign(document.createElement('li'), {
+    textContent:source + ' · ' + row.closed + ' gesloten · ' + row.open + ' open · ' + row.missed + ' gemist' +
+      (row.closed ? ' · Netto ' + euros.format(row.net) : '')
+  }));
+  $('demo-summary').replaceChildren(...(rows.length ? rows : [Object.assign(document.createElement('li'), {
+    textContent:'Nog geen demo-uitkomsten vastgelegd.'
+  })]));
+}
+function updateDemoField() {
+  const closed = demoForm.elements.outcome.value === 'closed';
+  $('demo-amount').hidden = !closed;
+  demoForm.elements.net.required = closed;
+}
+function openDemo(signal) {
+  demoSignal = signal;
+  const old = demoJournal.find(item => item.url === signal.url);
+  set('demo-source',signal.source + ' · ' + signal.direction + ' · ' + date.format(signal.date));
+  demoForm.elements.outcome.value = old?.outcome ?? 'open';
+  demoForm.elements.net.value = old?.net ?? '';
+  set('demo-status','');
+  updateDemoField();
+  $('demo-dialog').showModal();
+}
+demoForm.elements.outcome.onchange = updateDemoField;
+$('demo-cancel').onclick = () => $('demo-dialog').close();
+demoForm.onsubmit = event => {
+  event.preventDefault();
+  const outcome = demoForm.elements.outcome.value;
+  const net = outcome === 'closed' ? demoForm.elements.net.valueAsNumber : null;
+  if (outcome === 'closed' && !Number.isFinite(net)) return;
+  const next = [{url:demoSignal.url,source:demoSignal.source,outcome,net},
+    ...demoJournal.filter(item => item.url !== demoSignal.url)];
+  try { localStorage.setItem(demoStorage,JSON.stringify(next)); }
+  catch { set('demo-status','Bewaren op dit apparaat lukt niet.'); return; }
+  demoJournal = next;
+  renderDemoJournal();
+  $('demo-dialog').close();
+  renderExternal();
+};
+renderDemoJournal();
+
 function externalCard(signal) {
   const card = document.createElement('article');
   card.className = 'external-signal';
@@ -591,7 +691,22 @@ function externalCard(signal) {
     cell.append(key, amount);
     levels.append(cell);
   }
-  card.append(top, time, levels, sourceLink('Open originele Telegram-post', signal.url));
+  const position = document.createElement('p');
+  position.dataset.signalPosition = signal.entry;
+  position.dataset.posted = signal.date;
+  refreshSignalPosition(position);
+  const actions = document.createElement('div');
+  actions.className = 'bot-actions';
+  const calculate = document.createElement('button');
+  calculate.type = 'button';
+  calculate.textContent = 'Bereken risico';
+  calculate.onclick = () => setRiskFromSignal(signal);
+  const demo = document.createElement('button');
+  demo.type = 'button';
+  demo.textContent = demoJournal.some(item => item.url === signal.url) ? 'Demo aanpassen' : 'Noteer demo';
+  demo.onclick = () => openDemo(signal);
+  actions.append(calculate,demo);
+  card.append(top, time, position, levels, actions, sourceLink('Open originele Telegram-post', signal.url));
   return card;
 }
 
@@ -611,7 +726,8 @@ function renderExternal() {
   $('external-cards').replaceChildren(...signals.map(externalCard));
   $('external-sources').replaceChildren(...sources.map(source => {
     const item = document.createElement('li');
-    item.append(sourceLink(source.name,source.url), source.ok ? ' · Geraadpleegd' : ' · Feed tijdelijk niet bereikbaar');
+    item.append(sourceLink(source.name,source.url), (source.ok ? '' : ' · Feed tijdelijk niet bereikbaar') +
+      (source.lastSuccess ? ' · Laatst opgehaald ' + date.format(source.lastSuccess) : ''));
     return item;
   }));
   const total = sources.reduce((sum, source) => sum + source.signals.length, 0);
@@ -684,12 +800,43 @@ function applicationKey(key) {
   const raw = atob(key.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(key.length/4)*4,'='));
   return Uint8Array.from(raw,c => c.charCodeAt(0));
 }
-async function connect(sub, remove) {
+async function connect(sub, remove, preferencesOnly = false) {
   const response = await fetch('/api/push',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({subscription:sub.toJSON(),remove})});
+    body:JSON.stringify({subscription:sub.toJSON(),remove,preferencesOnly,sources:selectedNotificationSources()})});
   if (!response.ok) throw new Error((await response.json()).error);
 }
+const notifyForm = $('signal-notify');
+const notifyChoices = [...notifyForm.querySelectorAll('input[type=checkbox]')];
+const selectedNotificationSources = () => notifyChoices.filter(input => input.checked).map(input => input.value);
+try {
+  const previous = JSON.parse(localStorage.getItem('xauusd-notification-sources') ?? 'null');
+  if (Array.isArray(previous)) notifyChoices.forEach(input => { input.checked = previous.includes(input.value); });
+} catch {}
+notifyForm.onsubmit = async event => {
+  event.preventDefault();
+  const button = event.submitter;
+  button.disabled = true;
+  try {
+    localStorage.setItem('xauusd-notification-sources',JSON.stringify(selectedNotificationSources()));
+    const reg = await registration;
+    const sub = await reg?.pushManager?.getSubscription();
+    if (sub) await connect(sub,false,true);
+    set('signal-notify-status',sub ? 'Bronvoorkeuren bijgewerkt.' : 'Bewaard. Zet Meldingen aan om push te ontvangen.');
+  } catch (error) {
+    set('signal-notify-status',error.message || 'Voorkeuren bijwerken lukt niet.');
+  } finally {
+    button.disabled = false;
+  }
+};
 let pushActive = false;
+registration.then(async reg => {
+  if (!reg?.pushManager || $('push').disabled) return;
+  const sub = await reg.pushManager.getSubscription();
+  if (!$('push').disabled && sub && Notification.permission === 'granted') {
+    pushActive = true;
+    set('push','Meldingen uitzetten');
+  }
+}).catch(() => {});
 $('push').addEventListener('click', async () => {
   if (!data?.pushKey || !('PushManager' in window)) {
     set('push-status','Open de app vanaf je iPhone-beginscherm om meldingen in te schakelen.');
