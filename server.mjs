@@ -39,11 +39,9 @@ function marketWindow(now) {
   return hour === 17 ? 'Dagelijkse marktpauze' : '';
 }
 
-async function notify(setups) {
-  if (!pushEnabled || !setups.length || !stored.subscriptions.length) return;
-  const payload = JSON.stringify({ title: 'XAUUSD PRO', body: setups.map(item =>
-    item.label + ' ' + item.side + ' · Entry ' + item.entry + ' · SL ' + item.stop + ' · TP ' + item.target
-  ).join('\n') });
+async function sendPush(message) {
+  if (!pushEnabled || !stored.subscriptions.length) return;
+  const payload = JSON.stringify(message);
   await Promise.all(stored.subscriptions.map(async sub => {
     try { await webPush.sendNotification(sub, payload, { TTL: 120, timeout: 6000 }); }
     catch (error) {
@@ -51,6 +49,31 @@ async function notify(setups) {
         stored.subscriptions.filter(x => x.endpoint !== sub.endpoint);
     }
   }));
+}
+
+function notify(setups) {
+  if (!setups.length) return;
+  return sendPush({ title: 'XAUUSD PRO', body: setups.map(item =>
+    item.label + ' ' + item.side + ' · Entry ' + item.entry + ' · SL ' + item.stop + ' · TP ' + item.target
+  ).join('\n') });
+}
+
+function collectNewExternal(sources, seen, now) {
+  const fresh = [];
+  const next = {...seen};
+  for (const source of sources) {
+    if (!source.ok) continue;
+    const previous = seen[source.name];
+    const known = new Set(previous ?? []);
+    for (const signal of source.signals) {
+      if (previous && !known.has(signal.url) && signal.date >= now - 15 * 60_000 && signal.date <= now) {
+        fresh.push(signal);
+      }
+      known.add(signal.url);
+    }
+    next[source.name] = [...known].slice(-150);
+  }
+  return {fresh, next};
 }
 
 let headlines = { news: [], telegram: [], checked: null };
@@ -61,7 +84,7 @@ function refreshNews() {
 let external = {checked:null, sources:[]};
 let externalTask;
 function refreshExternal() {
-  return externalTask ??= externalGold().then(sources => {
+  return externalTask ??= externalGold().then(async sources => {
     const previous = new Map(external.sources.map(source => [source.name, source]));
     external = {checked:Date.now(), sources:sources.map(source => {
       const saved = previous.get(source.name);
@@ -69,6 +92,19 @@ function refreshExternal() {
         .map(signal => [signal.url, signal])).values()].sort((a,b) => b.date-a.date).slice(0,25);
       return {...source, signals};
     })};
+    const {fresh, next} = collectNewExternal(sources, stored.seenExternal ?? {}, external.checked);
+    if (JSON.stringify(next) === JSON.stringify(stored.seenExternal)) return;
+    stored.seenExternal = next;
+    await save();
+    if (fresh.length) {
+      const first = fresh.at(-1);
+      await sendPush({
+        title: fresh.length === 1 ? 'Nieuw XAUUSD-signaal · ' + first.source : fresh.length + ' nieuwe XAUUSD-signalen',
+        body: first.direction + ' · Instap ' + first.entry + ' · SL ' + first.stop + ' · TP ' + first.targets[0],
+        destination: 'signalen'
+      });
+      await save();
+    }
   }).finally(() => { externalTask = undefined; });
 }
 let eurRate = null;
