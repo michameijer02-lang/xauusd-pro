@@ -554,16 +554,103 @@ function showBotTest(profile, name = '') {
 }
 $('bot-test').addEventListener('click', () => showBotTest(botProfile.value));
 
+const externalFilter = $('external-filter');
+let externalFeed;
+let externalLoading = false;
+
+function sourceLink(text, url) {
+  const link = document.createElement('a');
+  link.textContent = text;
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  return link;
+}
+
+function externalCard(signal) {
+  const card = document.createElement('article');
+  card.className = 'external-signal';
+  const top = document.createElement('div');
+  top.className = 'heading';
+  const name = document.createElement('h2');
+  name.textContent = signal.source;
+  const direction = document.createElement('span');
+  direction.className = 'pill';
+  direction.dataset.tone = signal.direction.toLowerCase();
+  direction.textContent = signal.direction + (signal.order ? ' ' + signal.order.toUpperCase() : '');
+  top.append(name, direction);
+  const time = document.createElement('p');
+  time.textContent = 'Gepubliceerd ' + date.format(signal.date);
+  const levels = document.createElement('dl');
+  for (const [label, price] of [['Instap',signal.entry], ['Stop-loss',signal.stop], ['Koersdoelen',signal.targets.join(' · ')]]) {
+    const cell = document.createElement('div');
+    const key = document.createElement('dt');
+    const amount = document.createElement('dd');
+    key.textContent = label;
+    amount.textContent = price;
+    cell.append(key, amount);
+    levels.append(cell);
+  }
+  card.append(top, time, levels, sourceLink('Open originele Telegram-post', signal.url));
+  return card;
+}
+
+function renderExternal() {
+  if (!externalFeed) return;
+  const selected = externalFilter.value;
+  const sources = externalFeed.sources;
+  for (const source of sources) {
+    if ([...externalFilter.options].some(option => option.value === source.name)) continue;
+    const option = document.createElement('option');
+    option.value = source.name;
+    option.textContent = source.name;
+    externalFilter.append(option);
+  }
+  const signals = sources.filter(source => !selected || source.name === selected)
+    .flatMap(source => source.signals).sort((a,b) => b.date - a.date);
+  $('external-cards').replaceChildren(...signals.map(externalCard));
+  $('external-sources').replaceChildren(...sources.map(source => {
+    const item = document.createElement('li');
+    item.append(sourceLink(source.name,source.url), source.ok ? ' · Geraadpleegd' : ' · Feed tijdelijk niet bereikbaar');
+    return item;
+  }));
+  const total = sources.reduce((sum, source) => sum + source.signals.length, 0);
+  set('external-summary',total ? total + ' opgehaalde setups' : 'Openbare signalen van externe bronnen');
+  const checked = externalFeed.checked ? 'Gecontroleerd ' + date.format(externalFeed.checked) + '.' : '';
+  set('external-status',[signals.length ? '' : 'Geen volledige XAUUSD-setups gevonden.', checked].filter(Boolean).join(' '));
+}
+
+async function loadExternal() {
+  if (externalLoading) return;
+  externalLoading = true;
+  $('external-refresh').disabled = true;
+  try {
+    const response = await fetch('/api/external-signals',{signal:AbortSignal.timeout(15000)});
+    if (!response.ok) throw new Error('Feed niet beschikbaar');
+    externalFeed = await response.json();
+    renderExternal();
+  } catch {
+    set('external-status','Vernieuwen lukt even niet. De app probeert het opnieuw.');
+  } finally {
+    externalLoading = false;
+    $('external-refresh').disabled = false;
+  }
+}
+externalFilter.onchange = renderExternal;
+$('external-refresh').onclick = loadExternal;
+
 const menu = $('site-menu');
 const links = [...menu.querySelectorAll('a')];
 const destinations = new Set(links.map(link => link.hash.slice(1)));
 function navigate(moveFocus = false) {
   const requested = location.hash.slice(1);
   const destination = destinations.has(requested) ? requested : 'dashboard';
-  const standalonePage = ['results','bots'].includes(destination);
+  const standalonePage = ['results','bots','signalen'].includes(destination);
   $('dashboard').hidden = standalonePage;
   $('results').hidden = destination !== 'results';
   $('bots').hidden = destination !== 'bots';
+  $('signalen').hidden = destination !== 'signalen';
+  if (destination === 'signalen') loadExternal();
   for (const link of links) {
     if (link.hash === '#' + destination) link.setAttribute('aria-current', standalonePage || destination === 'dashboard' ? 'page' : 'location');
     else link.removeAttribute('aria-current');
@@ -646,3 +733,6 @@ $('results-filter').addEventListener('change', renderResults);
 renderResults();
 load();
 setInterval(load,30000);
+
+loadExternal();
+setInterval(() => { if (!document.hidden) loadExternal(); }, 60_000);

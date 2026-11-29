@@ -15,6 +15,7 @@
       <nav class="menu-links" aria-label="Hoofdnavigatie">
         <a href="#dashboard">Dashboard</a>
         <a href="#modelsignaal">Actueel signaal</a>
+        <a href="#signalen">Gratis signalen</a>
         <a href="#results">Signaalresultaten</a>
         <a href="#bots">Bots</a>
         <a href="#backtest">Backtest</a>
@@ -46,6 +47,7 @@
       <details><summary>Testaannames</summary><p>Signaal op afgesloten intervallen, instap bij de volgende opening of bij de volgende slotkoers als de opening ontbreekt. Stop krijgt voorrang als stop en doel in dezelfde candle vallen. Vaste kosten van $0,30 per gesloten trade. Intraday gebruikt koerssamples, waardoor tussentijdse extremen kunnen ontbreken.</p></details>
     </article>
   </section>
+  <article class="external-shortcut"><div><h2>Gratis XAUUSD-signalen</h2><p id="external-summary">Openbare signalen van externe bronnen</p></div><a class="back-link" href="#signalen">Bekijk signalen</a></article>
   <article class="bots-overview" aria-labelledby="bots-overview-title">
     <div class="heading"><h2 id="bots-overview-title">Bots</h2><span class="pill">Livehandel uit</span></div>
     <p id="bot-summary">Nog geen botconcept opgeslagen.</p>
@@ -58,6 +60,25 @@
     <article id="telegram-bronnen" tabindex="-1"><h2>Openbare Telegram-bronnen</h2><p>Ongeverifieerde berichten ter context</p><ul id="telegram"></ul></article>
   </section>
   </div>
+  <section id="signalen" aria-labelledby="signalen-title" hidden>
+    <a class="back-link" href="#dashboard">Terug naar dashboard</a>
+    <article class="external-hero">
+      <p class="eyebrow">XAUUSD · Openbare bronnen</p>
+      <h1 id="signalen-title" tabindex="-1">Gratis signalen</h1>
+      <p>Controleer de originele post op wijzigingen of annuleringen voordat je een signaal overneemt.</p>
+      <div class="external-controls">
+        <label for="external-filter">Bron <select id="external-filter"><option value="">Alle bronnen</option></select></label>
+        <button id="external-refresh" type="button">Vernieuwen</button>
+      </div>
+      <p id="external-status" role="status">Bronnen ophalen…</p>
+    </article>
+    <div id="external-cards"></div>
+    <article class="external-source-card">
+      <h2>Bronnen</h2>
+      <ul id="external-sources"></ul>
+      <p><a href="https://www.dailyforex.com/forex-technical-analysis/2026/11/gold-forex-signal-19-november-2026/252010" target="_blank" rel="noopener noreferrer">Christopher Lewis · DailyForex</a> · <a href="https://goldsnipersignals.com/" target="_blank" rel="noopener noreferrer">The Gold Sniper</a></p>
+    </article>
+  </section>
   <section id="results" aria-labelledby="results-title" hidden>
     <a class="back-link" href="#dashboard">← Terug naar dashboard</a>
     <article><h1 id="results-title" tabindex="-1">Signaalresultaten</h1>

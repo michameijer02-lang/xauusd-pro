@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import webPush from 'web-push';
 import { trackOutcome } from './outcomes.mjs';
 import { updatePaperBot } from './paper.mjs';
-import { market, research } from './sources.mjs';
+import { market, research, externalGold } from './sources.mjs';
 import { backtest, profiles, signal } from './strategy.mjs';
 
 const dir = resolve(process.env.DATA_DIR || '/tmp/xauusd-pro');
@@ -57,6 +57,19 @@ let headlines = { news: [], telegram: [], checked: null };
 let newsTask;
 function refreshNews() {
   return newsTask ??= research().then(value => { headlines = value; }).finally(() => { newsTask = undefined; });
+}
+let external = {checked:null, sources:[]};
+let externalTask;
+function refreshExternal() {
+  return externalTask ??= externalGold().then(sources => {
+    const previous = new Map(external.sources.map(source => [source.name, source]));
+    external = {checked:Date.now(), sources:sources.map(source => {
+      const saved = previous.get(source.name);
+      const signals = [...new Map([...(saved?.signals ?? []), ...source.signals]
+        .map(signal => [signal.url, signal])).values()].sort((a,b) => b.date-a.date).slice(0,25);
+      return {...source, signals};
+    })};
+  }).finally(() => { externalTask = undefined; });
 }
 let eurRate = null;
 async function refreshEurRate() {
@@ -150,6 +163,10 @@ const server = http.createServer(async (req, res) => {
   const path = req.url.split('?')[0];
   try {
     if (req.method === 'GET' && path === '/health') return send(200,{ok:true});
+    if (req.method === 'GET' && path === '/api/external-signals') {
+      if (!external.checked || Date.now() - external.checked >= 120_000) await refreshExternal();
+      return send(200, external);
+    }
     if (req.method === 'GET' && path === '/api/dashboard') {
       if (!snapshot) await refresh();
       if (!headlines.checked) refreshNews().catch(() => {});
@@ -197,3 +214,5 @@ safely(refresh);
 safely(refreshNews);
 setInterval(() => safely(refreshEurRate), 60 * 60_000);
 safely(refreshEurRate);
+setInterval(() => safely(refreshExternal), 120_000);
+safely(refreshExternal);

@@ -110,6 +110,52 @@ async function telegram(channel) {
   }).filter(row => row.title && row.valid && Number.isFinite(row.date)).slice(-8);
 }
 
+const externalSources = [
+  { name: 'Forex GDP', channel: 'forexgdpfree' },
+  { name: 'NuggetCalls', channel: 'nuggetcalls' },
+  { name: 'GOLDX', channel: 'goldxfxpro' },
+  { name: 'XAU Empire', channel: 'xauempirefx' }
+];
+
+export function parseGoldSignals(html, {name, channel}) {
+  const signals = [];
+  for (const [, postId, post] of html.matchAll(/data-post="([\w]+\/\d+)"([\s\S]*?)(?=data-post="|$)/g)) {
+    if (postId.split('/')[0].toLowerCase() !== channel.toLowerCase()) continue;
+    const body = post.match(/tgme_widget_message_text[^>]*>([\s\S]*?)<\/div>/)?.[1];
+    if (!body) continue;
+    const lines = body.replace(/<br\s*\/?\s*>/gi, '\n').split('\n').map(line => clean(line));
+    if (lines.some(line => /\b(?:recap|vip result|tp\s*\d*\s*(?:hit|reached|paid)|stop[- ]?loss (?:hit|reached)|example signal)\b/i.test(line))) continue;
+    const headline = lines.find(line => /^.{0,12}(?:buy|sell)(?: (?:limit|stop))? (?:xau[ /-]?usd|gold)\b/i.test(line)
+      || /^.{0,12}(?:xau[ /-]?usd|gold)[^a-z0-9]{0,6}(?:buy|sell)\b/i.test(line));
+    if (!headline) continue;
+    const direction = headline.match(/\b(buy|sell)\b/i)[1].toUpperCase();
+    const entry = (lines.find(line => /^.{0,4}(?:entry|instap)\b/i.test(line)) ?? headline)
+      .match(/\b\d{4,5}(?:[.,]\d{1,3})?(?:\s*[-–—]\s*\d{4,5}(?:[.,]\d{1,3})?)?\b/)?.[0];
+    const level = line => line?.match(/\b\d{4,5}(?:[.,]\d{1,3})?\b/)?.[0];
+    const stop = level(lines.find(line => /^.{0,4}(?:sl|stop[ -]?loss)\b/i.test(line)));
+    const targets = lines.filter(line => /^.{0,4}(?:tp|take[ -]?profit|target)\s*\d*/i.test(line))
+      .map(level).filter(Boolean).slice(0, 5);
+    const date = Date.parse(post.match(/datetime="([^"]+)"/)?.[1]);
+    if (!entry || !stop || !targets.length || !Number.isFinite(date)) continue;
+    signals.push({ url:'https://t.me/' + postId, source:name, direction, entry, stop, targets, date,
+      order:headline.match(/\b(?:buy|sell)\s+(limit|stop)\b/i)?.[1]?.toLowerCase() ?? null });
+  }
+  return signals;
+}
+
+export async function externalGold() {
+  return Promise.all(externalSources.map(async source => {
+    const url = 'https://t.me/s/' + source.channel;
+    try {
+      const html = await get(url, false);
+      if (!html.includes('tgme_channel_info')) throw new Error('Openbaar kanaal niet beschikbaar');
+      return { name:source.name, url, ok:true, signals:parseGoldSignals(html, source) };
+    } catch {
+      return { name:source.name, url, ok:false, signals:[] };
+    }
+  }));
+}
+
 export async function research() {
   const channels = (process.env.TELEGRAM_CHANNELS || 'financialjuice').split(',')
     .map(x => x.trim()).filter(x => /^[\w]{5,32}$/.test(x)).slice(0, 8);
