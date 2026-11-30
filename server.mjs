@@ -81,6 +81,7 @@ let newsTask;
 function refreshNews() {
   return newsTask ??= research().then(value => { headlines = value; }).finally(() => { newsTask = undefined; });
 }
+const externalRefreshMs = 60_000;
 let external = {checked:null, sources:[]};
 let externalTask;
 function refreshExternal() {
@@ -205,7 +206,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method === 'GET' && path === '/health') return send(200,{ok:true});
     if (req.method === 'GET' && path === '/api/external-signals') {
-      if (!external.checked || Date.now() - external.checked >= 120_000) await refreshExternal();
+      if (!external.checked || Date.now() - external.checked >= externalRefreshMs) await refreshExternal();
       return send(200, external);
     }
     if (req.method === 'GET' && path === '/api/dashboard') {
@@ -260,5 +261,5 @@ safely(refresh);
 safely(refreshNews);
 setInterval(() => safely(refreshEurRate), 60 * 60_000);
 safely(refreshEurRate);
-setInterval(() => safely(refreshExternal), 120_000);
+setInterval(() => safely(refreshExternal), externalRefreshMs);
 safely(refreshExternal);
