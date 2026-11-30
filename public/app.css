@@ -103,3 +103,5 @@ footer{margin-top:16px}#push-status:not(:empty){margin-bottom:10px}@media(max-wi
 #demo-dialog::backdrop{background:#020703aa}
 
 #demo-form label[hidden]{display:none}
+
+.external-source-card + .external-source-card{margin-top:12px}

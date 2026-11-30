@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import webPush from 'web-push';
 import { trackOutcome } from './outcomes.mjs';
 import { updatePaperBot } from './paper.mjs';
-import { market, research, externalGold } from './sources.mjs';
+import { market, research, externalGold, discoverGoldIdeas } from './sources.mjs';
 import { backtest, profiles, signal } from './strategy.mjs';
 
 const dir = resolve(process.env.DATA_DIR || '/tmp/xauusd-pro');
@@ -83,6 +83,13 @@ function refreshNews() {
 }
 const externalRefreshMs = 60_000;
 let external = {checked:null, sources:[]};
+let discovery = {ideas:[], checked:null, available:false};
+let discoveryTask;
+function refreshDiscovery() {
+  return discoveryTask ??= discoverGoldIdeas().then(result => {
+    discovery = result.available ? result : {...result, ideas:discovery.ideas};
+  }).finally(() => { discoveryTask = undefined; });
+}
 let externalTask;
 function refreshExternal() {
   return externalTask ??= externalGold().then(async sources => {
@@ -206,8 +213,11 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method === 'GET' && path === '/health') return send(200,{ok:true});
     if (req.method === 'GET' && path === '/api/external-signals') {
-      if (!external.checked || Date.now() - external.checked >= externalRefreshMs) await refreshExternal();
-      return send(200, external);
+      const telegramTask = !external.checked || Date.now() - external.checked >= externalRefreshMs ? refreshExternal() : null;
+      if (!discovery.checked) await Promise.all([telegramTask, refreshDiscovery()]);
+      else if (Date.now() - discovery.checked >= 300_000) refreshDiscovery().catch(() => {});
+      await telegramTask;
+      return send(200, {...external, discovery});
     }
     if (req.method === 'GET' && path === '/api/dashboard') {
       if (!snapshot) await refresh();
@@ -223,7 +233,7 @@ const server = http.createServer(async (req, res) => {
       const sameEndpoint = x => x.endpoint === sub.endpoint;
       const existing = stored.subscriptions.find(sameEndpoint);
       if (data.preferencesOnly && !existing) return send(409, {error:'Zet eerst Meldingen aan.'});
-      const allowedSources = ['Modelsignaal', 'Forex GDP', 'NuggetCalls', 'GOLDX', 'XAU Empire'];
+      const allowedSources = ['Modelsignaal', 'Forex GDP', 'NuggetCalls', 'GOLDX', 'XAU Empire', 'FXScalpers'];
       const sources = Array.isArray(data.sources)
         ? allowedSources.filter(source => data.sources.includes(source)) : existing?.sources;
       if (!data.remove && !stored.subscriptions.some(sameEndpoint) && stored.subscriptions.length >= 100)
@@ -263,3 +273,5 @@ setInterval(() => safely(refreshEurRate), 60 * 60_000);
 safely(refreshEurRate);
 setInterval(() => safely(refreshExternal), externalRefreshMs);
 safely(refreshExternal);
+setInterval(() => safely(refreshDiscovery), 300_000);
+safely(refreshDiscovery);

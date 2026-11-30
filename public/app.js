@@ -713,6 +713,11 @@ function externalCard(signal) {
 
 function renderExternal() {
   if (!externalFeed) return;
+  const web = externalFeed.discovery;
+  set('external-web-status',web?.checked
+    ? (web.available ? 'Gezocht om ' : 'Webzoeken tijdelijk beperkt. Laatste poging ') + date.format(web.checked) + '.'
+    : 'Webresultaten ophalen…');
+  list('external-web',web?.ideas ?? [],'Geen openbare goudideeën gevonden.');
   const selected = externalFilter.value;
   const sources = externalFeed.sources;
   for (const source of sources) {
