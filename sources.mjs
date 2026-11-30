@@ -153,17 +153,27 @@ export function parseGoldSignals(html, {name, channel}) {
   return signals;
 }
 
+async function fxstreetGoldIdeas() {
+  const html = await get('https://www.fxstreet.com/rates-charts/xauusd', false);
+  return [...html.matchAll(/<a\b[^>]*href="(https:\/\/www\.fxstreet\.com\/(?:analysis|news)\/([a-z0-9-]+)-(\d{4})(\d{2})(\d{2})(\d{2})(\d{2}))"[^>]*>([\s\S]*?)<\/a>/gi)]
+    .map(([,url,slug,year,month,day,hour,minute,label]) => ({
+      title:clean(label) || slug.replace(/-/g, ' '), url,
+      date:Date.parse(year + '-' + month + '-' + day + 'T' + hour + ':' + minute + ':00Z'),
+      source:'FXStreet'
+    })).filter(item => Number.isFinite(item.date) && /gold|xauusd/i.test(item.url));
+}
+
 export async function discoverGoldIdeas() {
   const queries = [
     ['"XAUUSD" (signal OR setup OR forecast)', 'US'],
     ['"XAU/USD" (signal OR forecast OR "technical analysis")', 'GB'],
     ['"gold" ("forex signal" OR "trade idea" OR "gold forecast")', 'US']
   ];
-  const feeds = await Promise.allSettled(queries.map(([query, edition]) => rss(query, edition)));
+  const feeds = await Promise.allSettled([...queries.map(([query, edition]) => rss(query, edition)), fxstreetGoldIdeas()]);
   const seen = new Set();
   const ideas = feeds.flatMap(feed => feed.value ?? []).sort((a,b) => b.date - a.date).filter(item => {
-    if (!/xau[ /-]?usd|\bgold\b/i.test(item.title) ||
-        !/signal|forecast|setup|technical|trade idea|price outlook/i.test(item.title)) return false;
+    if (item.source !== 'FXStreet' && (!/xau[ /-]?usd|\bgold\b/i.test(item.title) ||
+        !/signal|forecast|setup|technical|trade idea|price outlook/i.test(item.title))) return false;
     const key = item.title.toLowerCase().replace(/[^a-z0-9]+/g, '');
     if (seen.has(key)) return false;
     seen.add(key);
