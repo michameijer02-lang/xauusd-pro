@@ -176,9 +176,9 @@ function render() {
   const fresh = current && quote?.fresh && Date.now() - quote.asOf <= 300000;
   const side = current && (fresh || setup?.side === 'NO TRADE') ? (setup?.side || 'NO TRADE') : 'NO TRADE';
   set('price',fresh && !data.pause ? value(quote.price) : '—');
-  set('source',quote ? (fresh && !data.pause ? 'XAUS · USD per troy ounce · ' : 'Laatste XAUS-koers: ' + value(quote.price) + ' · ')
-    + date.format(quote.asOf) : 'XAUS-referentiekoers tijdelijk niet beschikbaar');
-  set('status',data?.pause || (fresh ? 'Recente XAUS-koers' : 'Geen actuele koers'));
+  set('source',quote ? (fresh && !data.pause ? quote.source + ' · USD per troy ounce · ' : 'Laatste ' + quote.source + '-koers: ' + value(quote.price) + ' · ')
+    + date.format(quote.asOf) : 'Referentiekoers tijdelijk niet beschikbaar');
+  set('status',data?.pause || (fresh ? 'Recente spotkoers' : 'Geen actuele koers'));
   $('status').dataset.tone = fresh && !data?.pause ? 'buy' : 'stale';
   set('side',side);
   $('side').dataset.tone = side.toLowerCase();
@@ -590,8 +590,8 @@ function refreshSignalPosition(node) {
   const fresh = quote?.fresh && !data.pause && Date.now() - quote.asOf <= 300_000;
   let position = 'Geen actuele koersvergelijking';
   if (fresh && first > 0 && last > 0) {
-    position = quote.price < Math.min(first,last) ? 'XAUS onder instapzone'
-      : quote.price > Math.max(first,last) ? 'XAUS boven instapzone' : 'XAUS binnen instapzone';
+    position = quote.price < Math.min(first,last) ? quote.source + ' onder instapzone'
+      : quote.price > Math.max(first,last) ? quote.source + ' boven instapzone' : quote.source + ' binnen instapzone';
   }
   node.textContent = (age < 60 ? age + ' min oud' : age < 1440
     ? Math.floor(age / 60) + ' uur oud' : Math.floor(age / 1440) + ' dagen oud') + ' · ' + position;

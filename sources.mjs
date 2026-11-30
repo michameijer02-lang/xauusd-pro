@@ -42,8 +42,16 @@ async function professional(profile) {
   });
 }
 
+function spotQuote(price, timestamp, source, usable = true) {
+  const asOf = Date.parse(timestamp ?? '');
+  if (!Number.isFinite(asOf) || !Number.isFinite(price) || price <= 0) return null;
+  const age = Date.now() - asOf;
+  return {price, asOf, source, fresh:usable && age >= -30_000 && age <= 300_000};
+}
+
 export async function market() {
   const results = await Promise.allSettled([
+    get('https://api.gold-api.com/price/XAU'),
     get(xaus + '/spot?compact=1'),
     process.env.TWELVE_DATA_KEY ? Promise.all(Object.values(profiles).map(professional))
       : Promise.all([
@@ -51,14 +59,14 @@ export async function market() {
         cached('history', 3600_000, () => get(xaus + '/history'))
       ])
   ]);
-  const raw = results[0].value;
-  const price = raw?.spot_usd_oz;
-  const asOf = Date.parse(raw?.data_state?.as_of ?? raw?.price_as_of ?? '');
-  const age = Date.now() - asOf;
-  const valid = Number.isFinite(asOf) && Number.isFinite(price) && price > 0;
-  const quote = valid ? { price, asOf, source: 'XAUS', fresh: raw.data_state?.status === 'fresh'
-    && raw.stale !== true && age >= -30_000 && age <= 300_000 } : null;
-  const series = results[1].value;
+  const live = results[0].value;
+  const primary = live?.symbol === 'XAU' && live.currency === 'USD'
+    ? spotQuote(live.price, live.updatedAt, 'Gold API') : null;
+  const raw = results[1].value;
+  const fallback = spotQuote(raw?.spot_usd_oz, raw?.data_state?.as_of ?? raw?.price_as_of, 'XAUS',
+    raw?.data_state?.status === 'fresh' && raw?.stale !== true);
+  const quote = primary?.fresh ? primary : fallback?.fresh ? fallback : primary ?? fallback;
+  const series = results[2].value;
   let sets = {};
   if (series && process.env.TWELVE_DATA_KEY) {
     sets = Object.fromEntries(Object.keys(profiles).map((key, i) => [key, series[i]]));
